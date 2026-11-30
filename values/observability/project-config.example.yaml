@@ -75,6 +75,16 @@ observability:
       lokiRuler: lokiruler
       tempo: tempo
 
+  # Outbound proxy for the components that call Azure (Mimir, Loki, Tempo: storage
+  # account + login.microsoftonline.com token exchange). Empty = no proxy env set.
+  # noProxy MUST cover all in-cluster traffic (Mimir gRPC dials pod IPs from its ring):
+  # service/pod CIDRs, cluster domain, localhost. Add the storage private endpoint
+  # if it must bypass the proxy.
+  proxy:
+    httpProxy: ""                       # e.g. http://proxy.example.com:3128
+    httpsProxy: ""                      # e.g. http://proxy.example.com:3128
+    noProxy: "localhost,127.0.0.1,.svc,.svc.cluster.local,.cluster.local,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+
   retention:
     mimir: 30d              # useStorageAccount: true
     prometheusLocal: 15d    # useStorageAccount: false (Prometheus is the only metrics store)

@@ -12,6 +12,17 @@
 {{- $pfx := ternary (printf "%s/" $path) "" (ne $path "") }}
 {{- $img := $cfg.images }}
 {{- $useSA := $cfg | get "useStorageAccount" true }}
+{{- /* proxy env (PROJECT_CONFIG .observability.proxy), only if a proxy is set */}}
+{{- $proxy := $cfg | get "proxy" (dict) }}
+{{- $proxyEnv := list }}
+{{- if or ($proxy | get "httpProxy" "") ($proxy | get "httpsProxy" "") }}
+{{-   range $k, $v := dict "HTTP_PROXY" ($proxy | get "httpProxy" "") "HTTPS_PROXY" ($proxy | get "httpsProxy" "") "NO_PROXY" ($proxy | get "noProxy" "") }}
+{{-     if $v }}
+{{-       $proxyEnv = append $proxyEnv (dict "name" $k "value" $v) }}
+{{-       $proxyEnv = append $proxyEnv (dict "name" (lower $k) "value" $v) }}
+{{-     end }}
+{{-   end }}
+{{- end }}
 
 imagePullSecrets:
   {{- with $cfg.registry.pullSecret }}
@@ -49,6 +60,8 @@ serviceAccount:
 
 defaults:
   automountServiceAccountToken: false
+  extraEnv:
+    {{- toYaml $proxyEnv | nindent 4 }}
 
 loki:
   image:

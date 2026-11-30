@@ -4,14 +4,15 @@
 ## --- already rootless: copied as-is (images/push-images.sh)
 docker.io/grafana/grafana:13.3.2-distroless                        # 472          grafana
 quay.io/kiwigrid/k8s-sidecar:2.14.3                                # 65534        grafana dashboards sidecar
-docker.io/grafana/loki:3.7.11                                      # 10001        loki
-docker.io/grafana/tempo:3.1.1                                      # 10001        tempo
 quay.io/prometheus/prometheus:v3.16.0-distroless                   # 65532        prometheus
 quay.io/prometheus/alertmanager:v0.35.1                            # nobody       alertmanager
 quay.io/prometheus-operator/prometheus-operator:v0.95.2            # 65534        prometheus-operator
 quay.io/prometheus-operator/prometheus-config-reloader:v0.95.2     # nobody       prometheus/alertmanager config-reloader
 registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.20.0      # nobody       kube-state-metrics
 #
-## --- NOT rootless upstream: rebuilt from images/<dir>/Dockerfile (BASE_IMAGE=<upstream>)
+## --- rebuilt from images/<dir>/Dockerfile (BASE_IMAGE=<upstream>): custom CAs from certs/
+##     baked in (they talk to Azure), mimir also made rootless
 ##     format: build:<dir>  <upstream image>
-build:mimir docker.io/grafana/mimir:3.2.3                          # 0 -> 10001   mimir (all components)
+build:mimir docker.io/grafana/mimir:3.2.3                          # 0 -> 10001   mimir (all components) + CAs
+build:loki  docker.io/grafana/loki:3.7.11                          # 10001        loki + CAs
+build:tempo docker.io/grafana/tempo:3.1.1                          # 10001        tempo + CAs

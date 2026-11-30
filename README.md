@@ -112,6 +112,27 @@ every in-cluster URL (Prometheus/Tempo remote_write to Mimir, Grafana datasource
   (`NAMESPACE=<namespace> azure/setup-workload-identity.sh`)
 - the existing ServiceAccounts (`create: false`) and the pull secret, which must live in that namespace.
 
+## Custom CA certificates and proxy
+Mimir, Loki and Tempo call Azure (storage account + `login.microsoftonline.com` for the Workload
+Identity token exchange).
+
+- **CA certificates**: put the PEM files (`*.crt`) in [`certs/`](certs/README.md). Its content is
+  git-ignored. `images/push-images.sh` builds Mimir, Loki and Tempo (`build:` entries in
+  `images/images.txt`) with them at `/etc/ssl/custom-certs/` and sets `SSL_CERT_DIR`, so Go trusts
+  the default bundle **plus** your CAs. Re-run the script after adding or rotating a certificate.
+- **Proxy**: `observability.proxy` in `$PROJECT_CONFIG`:
+  ```yaml
+  proxy:
+    httpProxy: http://proxy.example.com:3128
+    httpsProxy: http://proxy.example.com:3128
+    noProxy: localhost,127.0.0.1,.svc,.svc.cluster.local,.cluster.local,10.0.0.0/8,...
+  ```
+  This sets `HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY` (upper and lower case) on the Mimir, Loki and Tempo
+  pods only. Leave both proxies empty to set nothing. **`noProxy` must cover all in-cluster traffic**:
+  the pod and service CIDRs, the cluster domain and localhost, because Mimir's gRPC clients dial pod
+  IPs and honour `HTTPS_PROXY`. Add the storage account host if a private endpoint must bypass the
+  proxy.
+
 ## Requirements
 `helm` and `helmfile` (no kustomize needed), and an AKS cluster with OIDC issuer + workload
 identity enabled.

@@ -8,8 +8,8 @@
 #
 # - rootless upstream images are copied registry-to-registry with all
 #   architectures (docker buildx imagetools create)
-# - "build:<dir>" entries are rebuilt rootless from images/<dir>/Dockerfile
-#   for linux/amd64 + linux/arm64 and pushed
+# - "build:<dir>" entries are rebuilt from images/<dir>/Dockerfile for
+#   linux/amd64 + linux/arm64 (rootless, + custom CAs from certs/) and pushed
 #
 # Usage: images/push-images.sh            # push
 #        DRY_RUN=1 images/push-images.sh  # only print what would be done
@@ -77,6 +77,14 @@ if [[ "${DRY_RUN:-}" != 1 ]] && ! docker buildx inspect "$BUILDER" >/dev/null 2>
   docker buildx create --name "$BUILDER" --driver docker-container >/dev/null
 fi
 
+# custom CAs baked into the "build:" images (certs/*.crt, git-ignored)
+CA_FILES=$(find ../certs -maxdepth 1 -type f \( -name '*.crt' -o -name '*.pem' \) | sort)
+if [[ -n "$CA_FILES" ]]; then
+  echo ">> custom CAs from certs/: $(echo "$CA_FILES" | xargs -n1 basename | tr '\n' ' ')"
+else
+  echo ">> no custom CA in certs/ (*.crt / *.pem): images built with the default CA bundle only"
+fi
+
 # ---- push
 for i in "${!SRC[@]}"; do
   src=${SRC[$i]} dst="$DEST:${TAGS[$i]}"
@@ -86,6 +94,7 @@ for i in "${!SRC[@]}"; do
   else
     echo ">> build ${KIND[$i]}/Dockerfile (BASE_IMAGE=$src) -> $dst"
     run docker buildx build --builder "$BUILDER" --platform "$PLATFORMS" --build-arg "BASE_IMAGE=$src" \
+      --build-context certs=../certs \
       --provenance=false --tag "$dst" --push "${KIND[$i]}"
   fi
 done

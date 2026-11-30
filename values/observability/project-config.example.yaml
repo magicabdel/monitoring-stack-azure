@@ -29,7 +29,6 @@ observability:
     loki:                     { name: loki,                       tag: 3.7.11 }
     tempo:                    { name: tempo,                      tag: 3.1.1 }
     mimir:                    { name: mimir,                      tag: 3.2.3 }          # rootless rebuild
-    nginx:                    { name: nginx-unprivileged,         tag: 1.29-alpine }    # mimir gateway
     prometheus:               { name: prometheus,                 tag: v3.16.0-distroless }
     alertmanager:             { name: alertmanager,               tag: v0.35.1 }
     prometheusOperator:       { name: prometheus-operator,        tag: v0.95.2 }

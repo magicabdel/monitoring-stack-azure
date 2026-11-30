@@ -105,7 +105,7 @@ datasources:
       - name: Mimir
         uid: prometheus
         type: prometheus
-        url: http://mimir-gateway.{{ .Release.Namespace }}.svc/prometheus
+        url: http://mimir-query-frontend.{{ .Release.Namespace }}.svc:8080/prometheus
         access: proxy
         isDefault: true
         jsonData:

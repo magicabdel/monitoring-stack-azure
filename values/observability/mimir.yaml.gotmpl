@@ -21,7 +21,7 @@
 image:
   repository: {{ $url }}/{{ $img.mimir.name }}
   tag: {{ $img.mimir.tag | quote }}
-  pullSecrets:            # also used by the gateway (nginx)
+  pullSecrets:
     {{- with $cfg.registry.pullSecret }}
     - {{ . }}
     {{- else }} []
@@ -131,14 +131,12 @@ alertmanager:
 overrides_exporter:
   enabled: false
 
+# No nginx gateway: clients talk to the components directly (Istio sidecars
+# handle mTLS/retries):
+#   write: http://mimir-distributor.<ns>.svc:8080/api/v1/push
+#   read:  http://mimir-query-frontend.<ns>.svc:8080/prometheus
 gateway:
-  enabled: true     # nginxinc/nginx-unprivileged (USER 101)
-  replicas: 1
-  nginx:
-    image:
-      registry: {{ $host }}
-      repository: {{ $pfx }}{{ $img.nginx.name }}
-      tag: {{ $img.nginx.tag | quote }}
+  enabled: false
 
 smoke_test:
   enabled: false

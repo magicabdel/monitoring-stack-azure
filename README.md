@@ -80,6 +80,15 @@ them with `skipDeps: true`, so no Helm repository access is needed at deploy tim
 To bump a chart, edit the version in `charts/update-charts.sh`, run it, review the diff, then
 re-check images (`images/generate-images-list.sh`).
 
+## Mimir endpoints (no gateway)
+The Mimir nginx gateway is disabled: Istio sidecars provide mTLS/retries, and clients call the
+components directly:
+- write (Prometheus remote_write, Tempo metrics-generator): `http://mimir-distributor.<ns>.svc:8080/api/v1/push`
+- read (Grafana datasource): `http://mimir-query-frontend.<ns>.svc:8080/prometheus`
+
+The chart's `mimir-smoke-test` (a `helm test` hook, never run by `helmfile apply`) still targets the
+gateway URL, so don't run `helm test` on the mimir release.
+
 ## Namespace
 Set `observability.namespace` in `$PROJECT_CONFIG` (default `observability`). The releases use it, and
 every in-cluster URL (Prometheus/Tempo remote_write to Mimir, Grafana datasources) is built from
@@ -104,7 +113,7 @@ identity enabled.
   kube-state-metrics, Grafana dashboards sidecar) get an **explicit projected short-lived token**
   (`kube-api-access` volume) mounted only into the container that needs it.
 - Removed components that need root or API access: Grafana `initChownData`, the operator admission
-  webhook and its certgen Jobs, Loki gateway/canary/memcached/rules-sidecar, Mimir rollout-operator
+  webhook and its certgen Jobs, Loki gateway/canary/memcached/rules-sidecar, Mimir nginx gateway, Mimir rollout-operator
   (so zone-aware replication is disabled), Kafka, MinIO.
 
 ## Images

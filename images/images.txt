@@ -6,7 +6,6 @@ docker.io/grafana/grafana:13.3.2-distroless                        # 472        
 quay.io/kiwigrid/k8s-sidecar:2.14.3                                # 65534        grafana dashboards sidecar
 docker.io/grafana/loki:3.7.11                                      # 10001        loki
 docker.io/grafana/tempo:3.1.1                                      # 10001        tempo
-docker.io/nginxinc/nginx-unprivileged:1.29-alpine                  # 101          mimir gateway
 quay.io/prometheus/prometheus:v3.16.0-distroless                   # 65532        prometheus
 quay.io/prometheus/alertmanager:v0.35.1                            # nobody       alertmanager
 quay.io/prometheus-operator/prometheus-operator:v0.95.2            # 65534        prometheus-operator

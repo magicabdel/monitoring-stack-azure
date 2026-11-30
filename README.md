@@ -4,7 +4,7 @@ Helmfile (`helmfile.d/00-monitoring.yaml.gotmpl`), with all charts **vendored in
 
 | # | Release | Chart (source, vendored in `charts/`) | Version |
 |---|---------|-------|---------|
-| 01 | kube-prometheus-stack (Prometheus Operator, Prometheus → remote_write to Mimir, Alertmanager, node-exporter, kube-state-metrics, dashboards) | prometheus-community/kube-prometheus-stack | 94.2.2 |
+| 01 | kube-prometheus-stack (Prometheus Operator, Prometheus → remote_write to Mimir, Alertmanager, kube-state-metrics, dashboards; node-exporter disabled) | prometheus-community/kube-prometheus-stack | 94.2.2 |
 | 02 | mimir (classic architecture, no Kafka) | grafana/mimir-distributed | 6.2.2 |
 | 03 | loki (monolithic) | grafana-community/loki | 21.6.4 |
 | 04 | tempo (single binary; metrics-generator → Mimir) | grafana-community/tempo | 3.2.1 |

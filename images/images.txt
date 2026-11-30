@@ -10,7 +10,6 @@ quay.io/prometheus/prometheus:v3.16.0-distroless                   # 65532      
 quay.io/prometheus/alertmanager:v0.35.1                            # nobody       alertmanager
 quay.io/prometheus-operator/prometheus-operator:v0.95.2            # 65534        prometheus-operator
 quay.io/prometheus-operator/prometheus-config-reloader:v0.95.2     # nobody       prometheus/alertmanager config-reloader
-quay.io/prometheus/node-exporter:v1.13.1-distroless                # 65532        node-exporter
 registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.20.0      # nobody       kube-state-metrics
 #
 ## --- NOT rootless upstream: rebuilt from images/<dir>/Dockerfile (BASE_IMAGE=<upstream>)

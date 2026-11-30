@@ -1,5 +1,5 @@
 # kube-prometheus-stack: Prometheus Operator, Prometheus (remote_write -> Mimir),
-# Alertmanager, node-exporter, kube-state-metrics.
+# Alertmanager, kube-state-metrics (node-exporter disabled).
 # Grafana is deployed by its own release (05-grafana.yaml); only the dashboards
 # ConfigMaps are rendered here.
 #
@@ -220,21 +220,15 @@ kube-state-metrics:
       readOnly: true
 
 ## ---------------------------------------------------------------- node-exporter
-prometheus-node-exporter:
-  image:
-    registry: {{ $host }}
-    repository: {{ $pfx }}{{ $img.nodeExporter.name }}
-    tag: {{ $img.nodeExporter.tag | quote }}
-    distroless: false   # the tag already includes "-distroless"
-  version: {{ regexFind "^v?[0-9]+\\.[0-9]+\\.[0-9]+" $img.nodeExporter.tag }}   # chart does semver checks on it
-  serviceAccount:
-    create: true
-    automountServiceAccountToken: false
-  securityContext:
-    runAsNonRoot: true
-    runAsUser: 65534
-    runAsGroup: 65534
-    fsGroup: 65534
+## Disabled: it is the only privileged pod (hostNetwork/hostPID/hostPath).
+## Node-level metrics/dashboards/alerts are not collected by this stack.
+nodeExporter:
+  enabled: false
+
+defaultRules:
+  rules:
+    nodeExporterAlerting: false
+    nodeExporterRecording: false
 
 ## ---------------------------------------------------------------- kube-system is frozen (AKS)
 ## The chart would create Services in kube-system for these; on AKS the control

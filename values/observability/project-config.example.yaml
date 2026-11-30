@@ -33,7 +33,6 @@ observability:
     alertmanager:             { name: alertmanager,               tag: v0.35.1 }
     prometheusOperator:       { name: prometheus-operator,        tag: v0.95.2 }
     prometheusConfigReloader: { name: prometheus-config-reloader, tag: v0.95.2 }
-    nodeExporter:             { name: node-exporter,              tag: v1.13.1-distroless }
     kubeStateMetrics:         { name: kube-state-metrics,         tag: v2.20.0 }
 
   azure:

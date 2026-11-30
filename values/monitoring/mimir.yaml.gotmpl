@@ -26,20 +26,29 @@ image:
     {{- else }} []
     {{- end }}
 
-{{- $sa := $az.serviceAccounts.mimir }}
+{{- /* Workload Identity ServiceAccount: existing (create: false) or created here.
+       clientId/tenantId are only used (clientId required) when create: true. */}}
+{{- $sa := required "monitoring.azure.serviceAccounts.mimir is required" ($az | get "serviceAccounts.mimir" nil) }}
+{{- $saName := required "monitoring.azure.serviceAccounts.mimir.name is required" ($sa | get "name" "") }}
+{{- $saCreate := $sa | get "create" false }}
+{{- $clientId := $sa | get "clientId" ($az | get "clientId" "") }}
+{{- $tenantId := $sa | get "tenantId" ($az | get "tenantId" "") }}
+{{- if and $saCreate (not $clientId) }}{{ fail "monitoring.azure.clientId (or serviceAccounts.mimir.clientId) is required when serviceAccounts.mimir.create is true" }}{{ end }}
 serviceAccount:
-  create: false        # created below (chart has no automount / WI knobs) or pre-existing
-  name: {{ $sa.name }}
+  create: false        # chart has no automount / WI knobs -> created below via extraObjects, or pre-existing
+  name: {{ $saName }}
 
-{{- if $sa.create }}
+{{- if $saCreate }}
 extraObjects:
   - apiVersion: v1
     kind: ServiceAccount
     metadata:
-      name: {{ $sa.name }}
+      name: {{ $saName }}
       annotations:
-        azure.workload.identity/client-id: {{ $sa | get "clientId" $az.clientId | quote }}
-        azure.workload.identity/tenant-id: {{ $az.tenantId | quote }}
+        azure.workload.identity/client-id: {{ $clientId | quote }}
+        {{- with $tenantId }}
+        azure.workload.identity/tenant-id: {{ . | quote }}
+        {{- end }}
     automountServiceAccountToken: false
 {{- end }}
 

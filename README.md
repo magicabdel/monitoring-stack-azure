@@ -41,15 +41,23 @@ One storage account, **one container**, one prefix per service:
 
 Auth is **AKS Workload Identity** with a **user-assigned managed identity**, no keys or secrets:
 - The pods of Mimir, Loki and Tempo are labelled `azure.workload.identity/use: "true"` and run with
-  the ServiceAccounts set in `monitoring.azure.serviceAccounts` (default `mimir`, `loki`, `tempo`):
+  the ServiceAccounts set in `monitoring.azure.serviceAccounts`:
   ```yaml
-  serviceAccounts:
-    mimir: { name: mimir, create: true }   # create: chart creates it (automount false + client-id/tenant-id annotations)
-    loki:  { name: my-existing-sa, create: false }   # create: false -> use an existing SA (must carry the client-id annotation)
-    tempo: { name: tempo, create: true, clientId: <other-identity> }   # optional per-SA identity
+  azure:
+    serviceAccounts:
+      mimir: { name: mimir-sa, create: false }   # existing SA (default): no clientId/tenantId needed
+      loki:  { name: loki-sa,  create: false }
+      tempo: { name: tempo, create: true, clientId: <id> }   # created here with client-id annotation
+    # clientId: <id>   # only for create: true (global default for all SAs)
+    # tenantId: <id>   # optional, the webhook defaults to the cluster's tenant
   ```
-  Every SA name needs a federated credential `system:serviceaccount:monitoring:<name>` on the
-  identity (`SERVICE_ACCOUNTS="..."` for `azure/setup-workload-identity.sh`).
+  - `create: false`: use an existing ServiceAccount, which must already carry the
+    `azure.workload.identity/client-id` annotation. The pod spec still sets
+    `automountServiceAccountToken: false`.
+  - `create: true`: the SA is created with `automountServiceAccountToken: false` + `client-id`
+    (+ `tenant-id` if set). Rendering fails if no `clientId` is configured.
+  - Every SA name needs a federated credential `system:serviceaccount:monitoring:<name>` on the
+    identity (`SERVICE_ACCOUNTS="..."` for `azure/setup-workload-identity.sh`).
 - The workload-identity webhook injects `AZURE_CLIENT_ID/TENANT_ID/FEDERATED_TOKEN_FILE` and its
   own projected token (`/var/run/secrets/azure/tokens`). This works with
   `automountServiceAccountToken: false`.

@@ -32,22 +32,26 @@ monitoring:
     kubeStateMetrics:         { name: kube-state-metrics,         tag: v2.20.0 }
 
   azure:
-    tenantId: 00000000-0000-0000-0000-000000000000
-    # Client ID of the user-assigned managed identity (federated with the
-    # ServiceAccounts below).
-    clientId: 00000000-0000-0000-0000-000000000000
-    # ServiceAccounts used by the pods (label azure.workload.identity/use: "true").
-    # Each one needs a federated credential on the managed identity with subject
-    #   system:serviceaccount:monitoring:<name>
-    #   create: true  -> created by the chart with automountServiceAccountToken: false
-    #                    and the azure.workload.identity/client-id + tenant-id annotations
-    #   create: false -> existing ServiceAccount, must already carry the client-id
-    #                    annotation (and should have automountServiceAccountToken: false)
-    #   clientId: (optional) per-ServiceAccount identity, defaults to azure.clientId
+    # ServiceAccounts used by the Mimir / Loki / Tempo pods (pods get the label
+    # azure.workload.identity/use: "true"). Each one needs a federated credential
+    # on the managed identity with subject system:serviceaccount:monitoring:<name>.
+    #
+    #   create: false (default) -> use an EXISTING ServiceAccount; it must already
+    #                              carry azure.workload.identity/client-id.
+    #                              clientId / tenantId below are not needed.
+    #   create: true            -> created here with automountServiceAccountToken: false
+    #                              and the client-id (+ optional tenant-id) annotations;
+    #                              needs clientId (global below or per ServiceAccount).
     serviceAccounts:
-      mimir: { name: mimir, create: true }
-      loki:  { name: loki,  create: true }
-      tempo: { name: tempo, create: true }
+      mimir: { name: mimir, create: false }
+      loki:  { name: loki,  create: false }
+      tempo: { name: tempo, create: false }
+      # e.g. tempo: { name: tempo, create: true, clientId: 00000000-0000-0000-0000-000000000000 }
+
+    # Only used for ServiceAccounts with create: true
+    # clientId: 00000000-0000-0000-0000-000000000000   # user-assigned managed identity client ID
+    # tenantId: 00000000-0000-0000-0000-000000000000   # optional, webhook defaults to the cluster tenant
+
     storageAccount: mystorageaccount
     # One container shared by all services; each service writes under its own prefix.
     container: monitoring

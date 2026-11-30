@@ -17,14 +17,25 @@ imagePullSecrets:
   {{- end }}
 deploymentMode: Monolithic
 
-{{- $sa := $az.serviceAccounts.loki }}
+{{- /* Workload Identity ServiceAccount: existing (create: false) or created here.
+       clientId/tenantId are only used (clientId required) when create: true. */}}
+{{- $sa := required "monitoring.azure.serviceAccounts.loki is required" ($az | get "serviceAccounts.loki" nil) }}
+{{- $saName := required "monitoring.azure.serviceAccounts.loki.name is required" ($sa | get "name" "") }}
+{{- $saCreate := $sa | get "create" false }}
+{{- $clientId := $sa | get "clientId" ($az | get "clientId" "") }}
+{{- $tenantId := $sa | get "tenantId" ($az | get "tenantId" "") }}
+{{- if and $saCreate (not $clientId) }}{{ fail "monitoring.azure.clientId (or serviceAccounts.loki.clientId) is required when serviceAccounts.loki.create is true" }}{{ end }}
 serviceAccount:
-  create: {{ $sa.create }}
-  name: {{ $sa.name }}
+  create: {{ $saCreate }}
+  name: {{ $saName }}
   automountServiceAccountToken: false
+{{- if $saCreate }}
   annotations:
-    azure.workload.identity/client-id: {{ $sa | get "clientId" $az.clientId | quote }}
-    azure.workload.identity/tenant-id: {{ $az.tenantId | quote }}
+    azure.workload.identity/client-id: {{ $clientId | quote }}
+    {{- with $tenantId }}
+    azure.workload.identity/tenant-id: {{ . | quote }}
+    {{- end }}
+{{- end }}
 
 defaults:
   automountServiceAccountToken: false

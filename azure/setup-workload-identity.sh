@@ -44,7 +44,10 @@ az role assignment create --assignee-object-id "$PRINCIPAL_ID" --assignee-princi
 
 cat <<OUT
 
-Put this in your PROJECT_CONFIG file:
+Existing ServiceAccounts (create: false) need the annotation:
+$(for sa in $SERVICE_ACCOUNTS; do echo "  kubectl -n $NAMESPACE annotate sa $sa azure.workload.identity/client-id=$CLIENT_ID --overwrite"; done)
+
+Put this in your PROJECT_CONFIG file (clientId/tenantId only used for create: true):
 monitoring:
   azure:
     tenantId: $TENANT_ID

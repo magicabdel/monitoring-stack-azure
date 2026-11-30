@@ -1,6 +1,6 @@
 # monitoring-stack
 
-Helmfile (`helmfile.d/00-monitoring.yaml.gotmpl`), with all charts **vendored in `charts/`**, deploying into namespace **`monitoring`** on **AKS**:
+Helmfile (`helmfile.d/00-monitoring.yaml.gotmpl`), with all charts **vendored in `charts/`**, deploying into namespace **`monitoring.namespace`** (default `monitoring`) on **AKS**:
 
 | # | Release | Chart (source, vendored in `charts/`) | Version |
 |---|---------|-------|---------|
@@ -78,6 +78,14 @@ All charts, including their subcharts, are vendored under `charts/<name>/`, and 
 them with `skipDeps: true`, so no Helm repository access is needed at deploy time.
 To bump a chart, edit the version in `charts/update-charts.sh`, run it, review the diff, then
 re-check images (`images/generate-images-list.sh`).
+
+## Namespace
+Set `monitoring.namespace` in `$PROJECT_CONFIG` (default `monitoring`). The releases use it, and
+every in-cluster URL (Prometheus/Tempo remote_write to Mimir, Grafana datasources) is built from
+`.Release.Namespace`. Outside the repo, also update:
+- the federated credential subjects `system:serviceaccount:<namespace>:<sa>` on the managed identity
+  (`NAMESPACE=<namespace> azure/setup-workload-identity.sh`)
+- the existing ServiceAccounts (`create: false`) and the pull secret, which must live in that namespace.
 
 ## Requirements
 `helm`, `helmfile`, **`kustomize`** in `PATH` (the mimir release uses `jsonPatches` because the

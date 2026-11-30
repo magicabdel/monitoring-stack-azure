@@ -1,4 +1,4 @@
-# Monitoring stack for namespace "monitoring".
+# Monitoring stack; namespace from PROJECT_CONFIG monitoring.namespace (default "monitoring").
 # Charts are vendored in charts/ (refresh with charts/update-charts.sh).
 # Settings: the project-wide config file given by $PROJECT_CONFIG; its
 # "monitoring" key is used as .Values.monitoring in values/monitoring/*.gotmpl
@@ -10,6 +10,7 @@ environments:
     values:
       - {{ $PROJECT_CONFIG }}
 ---
+{{- $namespace := .Values.monitoring | get "namespace" "monitoring" }}
 helmDefaults:
   skipDeps: true          # subcharts are vendored too, no repo access needed
   createNamespace: true
@@ -18,13 +19,13 @@ helmDefaults:
 
 releases:
   - name: kube-prometheus-stack
-    namespace: monitoring
+    namespace: {{ $namespace }}
     chart: ../charts/kube-prometheus-stack  # 94.2.2 (vendored, charts/update-charts.sh)
     values:
       - ../values/monitoring/kube-prometheus-stack.yaml.gotmpl
 
   - name: mimir
-    namespace: monitoring
+    namespace: {{ $namespace }}
     chart: ../charts/mimir-distributed  # 6.2.2 (vendored, charts/update-charts.sh)
     values:
       - ../values/monitoring/mimir.yaml.gotmpl
@@ -47,19 +48,19 @@ releases:
             value: false
 
   - name: loki
-    namespace: monitoring
+    namespace: {{ $namespace }}
     chart: ../charts/loki  # 21.6.4 (vendored, charts/update-charts.sh)
     values:
       - ../values/monitoring/loki.yaml.gotmpl
 
   - name: tempo
-    namespace: monitoring
+    namespace: {{ $namespace }}
     chart: ../charts/tempo  # 3.2.1 (vendored, charts/update-charts.sh)
     values:
       - ../values/monitoring/tempo.yaml.gotmpl
 
   - name: grafana
-    namespace: monitoring
+    namespace: {{ $namespace }}
     chart: ../charts/grafana  # 14.6.1 (vendored, charts/update-charts.sh)
     values:
       - ../values/monitoring/grafana.yaml.gotmpl

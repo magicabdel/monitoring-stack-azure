@@ -106,7 +106,7 @@ prometheus:
     replicas: 1
     retention: 24h           # long-term data lives in Mimir
     remoteWrite:
-      - url: http://mimir-gateway.monitoring.svc/api/v1/push
+      - url: http://mimir-gateway.{{ .Release.Namespace }}.svc/api/v1/push
         queueConfig:
           maxSamplesPerSend: 2000
     externalLabels:

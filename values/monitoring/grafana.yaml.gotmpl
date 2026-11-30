@@ -105,7 +105,7 @@ datasources:
       - name: Mimir
         uid: prometheus
         type: prometheus
-        url: http://mimir-gateway.monitoring.svc/prometheus
+        url: http://mimir-gateway.{{ .Release.Namespace }}.svc/prometheus
         access: proxy
         isDefault: true
         jsonData:
@@ -114,14 +114,14 @@ datasources:
       - name: Alertmanager
         uid: alertmanager
         type: alertmanager
-        url: http://kps-alertmanager.monitoring.svc:9093
+        url: http://kps-alertmanager.{{ .Release.Namespace }}.svc:9093
         access: proxy
         jsonData:
           implementation: prometheus
       - name: Loki
         uid: loki
         type: loki
-        url: http://loki.monitoring.svc:3100
+        url: http://loki.{{ .Release.Namespace }}.svc:3100
         access: proxy
         jsonData:
           derivedFields:
@@ -132,7 +132,7 @@ datasources:
       - name: Tempo
         uid: tempo
         type: tempo
-        url: http://tempo.monitoring.svc:3200
+        url: http://tempo.{{ .Release.Namespace }}.svc:3200
         access: proxy
         jsonData:
           tracesToLogsV2:

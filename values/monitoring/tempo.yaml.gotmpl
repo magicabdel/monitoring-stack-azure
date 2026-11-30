@@ -62,7 +62,7 @@ tempo:
         path: /var/tempo/wal
   metricsGenerator:
     enabled: true
-    remoteWriteUrl: http://mimir-gateway.monitoring.svc/api/v1/push
+    remoteWriteUrl: http://mimir-gateway.{{ .Release.Namespace }}.svc/api/v1/push
   securityContext:
     runAsNonRoot: true
     allowPrivilegeEscalation: false

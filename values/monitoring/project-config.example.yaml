@@ -8,6 +8,7 @@
 #   ...
 
 monitoring:
+  namespace: monitoring          # all releases go here (default: monitoring)
   clusterName: my-cluster
 
   # ---------------------------------------------------------------- images
@@ -20,7 +21,7 @@ monitoring:
   registry:
     url: harbor.example.com/monitoring                                         # pull (Harbor)
     mirrorUrl: 123456789012.dkr.ecr.eu-west-1.amazonaws.com/my-project/images   # push transport only
-    pullSecret: ""      # optional: name of a kubernetes.io/dockerconfigjson Secret in "monitoring" ("" = none)
+    pullSecret: ""      # optional: name of a kubernetes.io/dockerconfigjson Secret in monitoring.namespace ("" = none)
 
   images:
     grafana:                  { name: grafana,                    tag: 13.3.2-distroless }
@@ -39,7 +40,7 @@ monitoring:
   azure:
     # ServiceAccounts used by the Mimir / Loki / Tempo pods (pods get the label
     # azure.workload.identity/use: "true"). Each one needs a federated credential
-    # on the managed identity with subject system:serviceaccount:monitoring:<name>.
+    # on the managed identity with subject system:serviceaccount:<namespace>:<name>.
     #
     #   create: false (default) -> use an EXISTING ServiceAccount; it must already
     #                              carry azure.workload.identity/client-id.

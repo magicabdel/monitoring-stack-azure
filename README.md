@@ -25,6 +25,21 @@ observability:
   retention: { mimir: 30d }
 ```
 
+## Storage mode: `useStorageAccount`
+`observability.useStorageAccount` in `$PROJECT_CONFIG` (default `true`):
+
+| | `true` (storage account) | `false` (volumes only) |
+|---|---|---|
+| Metrics | Prometheus (24h) → **Mimir** → Azure Blob (`retention.mimir`) | **no Mimir**; Prometheus TSDB on its PVC (`retention.prometheusLocal`, `volumes.prometheus`) |
+| Logs | Loki → Azure Blob | Loki filesystem on its PVC (`volumes.loki`) |
+| Traces | Tempo → Azure Blob | Tempo local backend on its PVC (`volumes.tempo`) |
+| Tempo metrics-generator | → Mimir distributor | → Prometheus (`enableRemoteWriteReceiver`) |
+| Grafana default datasource | Mimir (query-frontend) | Prometheus |
+| Workload Identity / `azure:` | used | not used (plain ServiceAccounts, `azure:` can be omitted) |
+
+Retention applies in both modes: `retention.loki` (Loki compactor) and `retention.tempo`.
+Volumes-only mode is single-replica and limited by PVC size: no long-term or HA metrics.
+
 ## Object storage: Azure Blob + Managed Identity
 One storage account, **one container**, one prefix per service:
 

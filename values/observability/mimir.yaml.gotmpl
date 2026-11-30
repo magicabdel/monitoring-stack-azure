@@ -10,7 +10,7 @@
 # Images: upstream grafana/mimir declares USER 0. The rootless rebuild lives in
 # images/mimir/Dockerfile (pushed by images/push-images.sh).
 {{- $cfg := required "PROJECT_CONFIG must contain a \"observability\" key" .Values.observability }}
-{{- $az := $cfg.azure }}
+{{- $az := $cfg | get "azure" (dict) }}
 {{- /* images: <registry.url>/<name>:<tag> (PROJECT_CONFIG .observability) */}}
 {{- $url := $cfg.registry.url }}
 {{- $host := first (splitList "/" $url) }}

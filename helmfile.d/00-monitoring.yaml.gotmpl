@@ -11,6 +11,7 @@ environments:
       - {{ $PROJECT_CONFIG }}
 ---
 {{- $namespace := .Values.observability | get "namespace" "observability" }}
+{{- $useStorageAccount := .Values.observability | get "useStorageAccount" true }}
 helmDefaults:
   skipDeps: true          # subcharts are vendored too, no repo access needed
   createNamespace: true
@@ -26,6 +27,8 @@ releases:
 
   - name: mimir
     namespace: {{ $namespace }}
+    # Mimir needs object storage: only deployed with useStorageAccount: true
+    installed: {{ $useStorageAccount }}
     chart: ../charts/mimir-distributed  # 6.2.2 (vendored, charts/update-charts.sh)
     values:
       - ../values/observability/mimir.yaml.gotmpl

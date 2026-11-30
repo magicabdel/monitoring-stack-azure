@@ -9,6 +9,13 @@
 
 observability:
   namespace: observability       # all releases go here (default: observability)
+
+  # Storage mode:
+  #   true  -> Mimir (long-term metrics), Loki and Tempo store data in the Azure storage
+  #            account (Workload Identity, see azure: below)
+  #   false -> volumes only (PVCs): no Mimir; Prometheus keeps metrics locally
+  #            (retention.prometheusLocal), Loki/Tempo on their PVC; azure: is ignored
+  useStorageAccount: true
   clusterName: my-cluster
 
   # ---------------------------------------------------------------- images
@@ -69,4 +76,12 @@ observability:
       tempo: tempo
 
   retention:
-    mimir: 30d
+    mimir: 30d              # useStorageAccount: true
+    prometheusLocal: 15d    # useStorageAccount: false (Prometheus is the only metrics store)
+    loki: 7d
+    tempo: 72h
+
+  volumes:                  # PVC sizes
+    prometheus: 20Gi        # use more with useStorageAccount: false (e.g. 100Gi)
+    loki: 20Gi
+    tempo: 10Gi

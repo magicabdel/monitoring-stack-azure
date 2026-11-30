@@ -15,6 +15,7 @@
 {{- $path := join "/" (rest (splitList "/" $url)) }}
 {{- $pfx := ternary (printf "%s/" $path) "" (ne $path "") }}
 {{- $img := $cfg.images }}
+{{- $useSA := $cfg | get "useStorageAccount" true }}
 
 fullnameOverride: kps
 
@@ -107,11 +108,17 @@ prometheus:
     version: {{ regexFind "^v?[0-9]+\\.[0-9]+\\.[0-9]+" $img.prometheus.tag }}
     automountServiceAccountToken: false
     replicas: 1
+{{- if $useSA }}
     retention: 24h           # long-term data lives in Mimir
     remoteWrite:
       - url: http://mimir-distributor.{{ .Release.Namespace }}.svc:8080/api/v1/push
         queueConfig:
           maxSamplesPerSend: 2000
+{{- else }}
+    # volumes only: Prometheus is the metrics store
+    retention: {{ $cfg | get "retention.prometheusLocal" "15d" }}
+    enableRemoteWriteReceiver: true   # Tempo metrics-generator writes here
+{{- end }}
     externalLabels:
       cluster: {{ $cfg.clusterName }}
     replicaExternalLabelName: prometheus_replica
@@ -156,7 +163,7 @@ prometheus:
           accessModes: ["ReadWriteOnce"]
           resources:
             requests:
-              storage: 20Gi
+              storage: {{ $cfg | get "volumes.prometheus" "20Gi" }}
 
 ## ---------------------------------------------------------------- Alertmanager
 alertmanager:

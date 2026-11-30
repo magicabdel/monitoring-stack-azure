@@ -7,6 +7,7 @@
 {{- $path := join "/" (rest (splitList "/" $url)) }}
 {{- $pfx := ternary (printf "%s/" $path) "" (ne $path "") }}
 {{- $img := $cfg.images }}
+{{- $useSA := $cfg | get "useStorageAccount" true }}
 
 global:
   imagePullSecrets:
@@ -109,6 +110,7 @@ datasources:
   datasources.yaml:
     apiVersion: 1
     datasources:
+{{- if $useSA }}
       - name: Mimir
         uid: prometheus
         type: prometheus
@@ -117,6 +119,16 @@ datasources:
         isDefault: true
         jsonData:
           prometheusType: Mimir
+{{- else }}
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        url: http://kps-prometheus.{{ .Release.Namespace }}.svc:9090
+        access: proxy
+        isDefault: true
+        jsonData:
+          prometheusType: Prometheus
+{{- end }}
           timeInterval: 30s
       - name: Alertmanager
         uid: alertmanager

@@ -1,15 +1,17 @@
 # Loki monolithic (single binary).
-# Storage: Azure Blob (shared container, prefix from PROJECT_CONFIG .observability.azure) through the
-# Thanos objstore client, authenticated with AKS Workload Identity
-# (DefaultAzureCredential, no account key).
+# Storage (useStorageAccount):
+#   true  -> Azure Blob (shared container, prefix from PROJECT_CONFIG .observability.azure) through
+#            the Thanos objstore client, AKS Workload Identity (DefaultAzureCredential, no key)
+#   false -> filesystem on the PVC
 {{- $cfg := required "PROJECT_CONFIG must contain a \"observability\" key" .Values.observability }}
-{{- $az := $cfg.azure }}
+{{- $az := $cfg | get "azure" (dict) }}
 {{- /* images: <registry.url>/<name>:<tag> (PROJECT_CONFIG .observability) */}}
 {{- $url := $cfg.registry.url }}
 {{- $host := first (splitList "/" $url) }}
 {{- $path := join "/" (rest (splitList "/" $url)) }}
 {{- $pfx := ternary (printf "%s/" $path) "" (ne $path "") }}
 {{- $img := $cfg.images }}
+{{- $useSA := $cfg | get "useStorageAccount" true }}
 
 imagePullSecrets:
   {{- with $cfg.registry.pullSecret }}
@@ -18,6 +20,7 @@ imagePullSecrets:
   {{- end }}
 deploymentMode: Monolithic
 
+{{- if $useSA }}
 {{- /* Workload Identity ServiceAccount: existing (create: false) or created here.
        clientId/tenantId are only used (clientId required) when create: true. */}}
 {{- $sa := required "observability.azure.serviceAccounts.loki is required" ($az | get "serviceAccounts.loki" nil) }}
@@ -37,6 +40,12 @@ serviceAccount:
     azure.workload.identity/tenant-id: {{ . | quote }}
     {{- end }}
 {{- end }}
+{{- else }}
+# volumes only: plain ServiceAccount, no Workload Identity
+serviceAccount:
+  create: true
+  automountServiceAccountToken: false
+{{- end }}
 
 defaults:
   automountServiceAccountToken: false
@@ -48,13 +57,19 @@ loki:
     tag: {{ $img.loki.tag | quote }}
   auth_enabled: false
   automountServiceAccountToken: false
+  commonConfig:
+    replication_factor: 1
+  limits_config:
+    retention_period: {{ $cfg | get "retention.loki" "7d" }}
+{{- if $useSA }}
   podLabels:
     azure.workload.identity/use: "true"
   structuredConfig:
     ruler_storage:
       storage_prefix: {{ $az.prefixes.lokiRuler }}
-  commonConfig:
-    replication_factor: 1
+    compactor:
+      retention_enabled: true
+      delete_request_store: azure
   storage:
     type: azure
     use_thanos_objstore: true
@@ -68,11 +83,20 @@ loki:
       azure:
         account_name: {{ $az.storageAccount }}
         endpoint_suffix: {{ $az.endpointSuffix }}
+{{- else }}
+  # volumes only: chunks, index and rules on the PVC
+  structuredConfig:
+    compactor:
+      retention_enabled: true
+      delete_request_store: filesystem
+  storage:
+    type: filesystem
+{{- end }}
   schemaConfig:
     configs:
       - from: "2024-04-01"
         store: tsdb
-        object_store: azure
+        object_store: {{ ternary "azure" "filesystem" $useSA }}
         schema: v13
         index:
           prefix: loki_index_
@@ -91,7 +115,7 @@ singleBinary:
   sidecar: false          # rules sidecar needs API access; not used
   persistence:
     enabled: true
-    size: 20Gi
+    size: {{ $cfg | get "volumes.loki" "20Gi" }}
 
 # Disable extra components (extra images / not needed for monolithic)
 gateway:

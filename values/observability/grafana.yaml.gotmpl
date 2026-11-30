@@ -52,8 +52,25 @@ persistence:
 serviceMonitor:
   enabled: true
 
-extraVolumes:
+# First start on Grafana 12+/13 runs DB/unified-storage migrations; give it up to
+# 5 min before the liveness probe (60s initial delay, 10 failures) can restart it.
+startupProbe:
+  httpGet:
+    path: /api/health
+    port: grafana
+  periodSeconds: 10
+  failureThreshold: 30
+
+# Projected API token for the dashboards sidecar. Must be declared via
+# extraSecretMounts: this chart's extraVolumes silently turns a `projected`
+# volume into an emptyDir (=> no token, sidecar cannot list ConfigMaps).
+# extraSecretMounts also mounts it into the grafana container, so it goes to a
+# non-standard path there (Grafana itself never calls the Kubernetes API);
+# the sidecar mounts it at the standard path (sidecar.dashboards.extraMounts).
+extraSecretMounts:
   - name: kube-api-access
+    mountPath: /var/run/secrets/sidecar-kube-api-access
+    readOnly: true
     projected:
       defaultMode: 0444
       sources:

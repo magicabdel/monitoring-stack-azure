@@ -1,10 +1,11 @@
 # Grafana with static datasources (Mimir, Alertmanager, Loki, Tempo)
 # and the dashboards sidecar (needs API access -> projected token).
 {{- $cfg := required "PROJECT_CONFIG must contain a \"monitoring\" key" .Values.monitoring }}
-{{- /* images: <registry.url>:<name>-<tag> (PROJECT_CONFIG .monitoring) */}}
+{{- /* images: <registry.url>/<name>:<tag> (PROJECT_CONFIG .monitoring) */}}
 {{- $url := $cfg.registry.url }}
 {{- $host := first (splitList "/" $url) }}
 {{- $path := join "/" (rest (splitList "/" $url)) }}
+{{- $pfx := ternary (printf "%s/" $path) "" (ne $path "") }}
 {{- $img := $cfg.images }}
 
 global:
@@ -16,8 +17,8 @@ global:
 
 image:
   registry: {{ $host }}
-  repository: {{ $path }}
-  tag: {{ printf "%s-%s" $img.grafana.name $img.grafana.tag }}
+  repository: {{ $pfx }}{{ $img.grafana.name }}
+  tag: {{ $img.grafana.tag | quote }}
 
 automountServiceAccountToken: false
 serviceAccount:
@@ -72,8 +73,8 @@ extraVolumes:
 sidecar:
   image:
     registry: {{ $host }}
-    repository: {{ $path }}
-    tag: {{ printf "%s-%s" $img.k8sSidecar.name $img.k8sSidecar.tag }}
+    repository: {{ $pfx }}{{ $img.k8sSidecar.name }}
+    tag: {{ $img.k8sSidecar.tag | quote }}
   securityContext:
     runAsNonRoot: true
     allowPrivilegeEscalation: false

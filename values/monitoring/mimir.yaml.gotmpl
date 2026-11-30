@@ -11,15 +11,16 @@
 # images/mimir/Dockerfile (pushed by images/push-images.sh).
 {{- $cfg := required "PROJECT_CONFIG must contain a \"monitoring\" key" .Values.monitoring }}
 {{- $az := $cfg.azure }}
-{{- /* images: <registry.url>:<name>-<tag> (PROJECT_CONFIG .monitoring) */}}
+{{- /* images: <registry.url>/<name>:<tag> (PROJECT_CONFIG .monitoring) */}}
 {{- $url := $cfg.registry.url }}
 {{- $host := first (splitList "/" $url) }}
 {{- $path := join "/" (rest (splitList "/" $url)) }}
+{{- $pfx := ternary (printf "%s/" $path) "" (ne $path "") }}
 {{- $img := $cfg.images }}
 
 image:
-  repository: {{ $url }}
-  tag: {{ printf "%s-%s" $img.mimir.name $img.mimir.tag }}
+  repository: {{ $url }}/{{ $img.mimir.name }}
+  tag: {{ $img.mimir.tag | quote }}
   pullSecrets:            # also used by the gateway (nginx)
     {{- with $cfg.registry.pullSecret }}
     - {{ . }}
@@ -132,8 +133,8 @@ gateway:
   nginx:
     image:
       registry: {{ $host }}
-      repository: {{ $path }}
-      tag: {{ printf "%s-%s" $img.nginx.name $img.nginx.tag }}
+      repository: {{ $pfx }}{{ $img.nginx.name }}
+      tag: {{ $img.nginx.tag | quote }}
 
 smoke_test:
   enabled: false

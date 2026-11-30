@@ -9,10 +9,11 @@
 # mounted at the standard path instead of the auto-mounted one.
 
 {{- $cfg := required "PROJECT_CONFIG must contain a \"monitoring\" key" .Values.monitoring }}
-{{- /* images: <registry.url>:<name>-<tag> (PROJECT_CONFIG .monitoring) */}}
+{{- /* images: <registry.url>/<name>:<tag> (PROJECT_CONFIG .monitoring) */}}
 {{- $url := $cfg.registry.url }}
 {{- $host := first (splitList "/" $url) }}
 {{- $path := join "/" (rest (splitList "/" $url)) }}
+{{- $pfx := ternary (printf "%s/" $path) "" (ne $path "") }}
 {{- $img := $cfg.images }}
 
 fullnameOverride: kps
@@ -37,13 +38,13 @@ grafana:
 prometheusOperator:
   image:
     registry: {{ $host }}
-    repository: {{ $path }}
-    tag: {{ printf "%s-%s" $img.prometheusOperator.name $img.prometheusOperator.tag }}
+    repository: {{ $pfx }}{{ $img.prometheusOperator.name }}
+    tag: {{ $img.prometheusOperator.tag | quote }}
   prometheusConfigReloader:
     image:
       registry: {{ $host }}
-      repository: {{ $path }}
-      tag: {{ printf "%s-%s" $img.prometheusConfigReloader.name $img.prometheusConfigReloader.tag }}
+      repository: {{ $pfx }}{{ $img.prometheusConfigReloader.name }}
+      tag: {{ $img.prometheusConfigReloader.tag | quote }}
   automountServiceAccountToken: false
   serviceAccount:
     create: true
@@ -97,9 +98,9 @@ prometheus:
   prometheusSpec:
     image:
       registry: {{ $host }}
-      repository: {{ $path }}
-      tag: {{ printf "%s-%s" $img.prometheus.name $img.prometheus.tag }}
-    # tag is not a semver anymore -> give the operator the real version
+      repository: {{ $pfx }}{{ $img.prometheus.name }}
+      tag: {{ $img.prometheus.tag | quote }}
+    # explicit version (tags may carry suffixes such as -distroless)
     version: {{ regexFind "^v?[0-9]+\\.[0-9]+\\.[0-9]+" $img.prometheus.tag }}
     automountServiceAccountToken: false
     replicas: 1
@@ -162,8 +163,8 @@ alertmanager:
   alertmanagerSpec:
     image:
       registry: {{ $host }}
-      repository: {{ $path }}
-      tag: {{ printf "%s-%s" $img.alertmanager.name $img.alertmanager.tag }}
+      repository: {{ $pfx }}{{ $img.alertmanager.name }}
+      tag: {{ $img.alertmanager.tag | quote }}
     version: {{ regexFind "^v?[0-9]+\\.[0-9]+\\.[0-9]+" $img.alertmanager.tag }}
     automountServiceAccountToken: false
     securityContext:
@@ -178,8 +179,8 @@ alertmanager:
 kube-state-metrics:
   image:
     registry: {{ $host }}
-    repository: {{ $path }}
-    tag: {{ printf "%s-%s" $img.kubeStateMetrics.name $img.kubeStateMetrics.tag }}
+    repository: {{ $pfx }}{{ $img.kubeStateMetrics.name }}
+    tag: {{ $img.kubeStateMetrics.tag | quote }}
   automountServiceAccountToken: false
   serviceAccount:
     create: true
@@ -219,8 +220,8 @@ kube-state-metrics:
 prometheus-node-exporter:
   image:
     registry: {{ $host }}
-    repository: {{ $path }}
-    tag: {{ printf "%s-%s" $img.nodeExporter.name $img.nodeExporter.tag }}
+    repository: {{ $pfx }}{{ $img.nodeExporter.name }}
+    tag: {{ $img.nodeExporter.tag | quote }}
     distroless: false   # the tag already includes "-distroless"
   version: {{ regexFind "^v?[0-9]+\\.[0-9]+\\.[0-9]+" $img.nodeExporter.tag }}   # chart does semver checks on it
   serviceAccount:

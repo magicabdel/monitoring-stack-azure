@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Push every image of the stack to a single ECR repository, one tag per image:
+# Push every image of the stack to ONE transport repository (monitoring.registry.mirrorUrl,
+# e.g. ECR), one tag per image, so no per-image repository has to be created there:
 #   123456789012.dkr.ecr.eu-west-1.amazonaws.com/my-project/images:<TAG>
+# The pods pull from monitoring.registry.url/<name>:<tag> (e.g. Harbor, mirroring the above).
 # TAG = <image name>-<upstream tag>, e.g.
 #   docker.io/grafana/grafana:13.3.2-distroless -> my-project/images:grafana-13.3.2-distroless
 #
@@ -23,8 +25,8 @@ CONFIG_BLOCK=$(awk '/^[^ #]/{inblk=($0 ~ /^monitoring:/); next} inblk{sub(/^  /,
 [[ -n "$CONFIG_BLOCK" ]] || { echo "no \"monitoring:\" key in $PROJECT_CONFIG" >&2; exit 1; }
 
 export AWS_PROFILE=${AWS_PROFILE:?set AWS_PROFILE to the AWS CLI profile with push access to the ECR repository}
-# repository URL: REPOSITORY_URL env, else monitoring.registry.url
-REPOSITORY_URL=${REPOSITORY_URL:-$(sed -n '/^registry:/,/^[^ ]/s/^  url: *//p' <<<"$CONFIG_BLOCK")}
+# push target: REPOSITORY_URL env, else monitoring.registry.mirrorUrl (single transport repo)
+REPOSITORY_URL=${REPOSITORY_URL:-$(sed -n '/^registry:/,/^[^ ]/s/^  mirrorUrl: *\([^ ]*\).*/\1/p' <<<"$CONFIG_BLOCK")}
 REGISTRY=${REPOSITORY_URL%%/*}               # 123456789012.dkr.ecr.eu-west-1.amazonaws.com
 REPOSITORY=${REPOSITORY_URL#*/}              # my-project/images
 AWS_REGION=${AWS_REGION:-$(cut -d. -f4 <<<"$REGISTRY")}
@@ -92,3 +94,13 @@ done
 echo
 echo "== pushed images =="
 for i in "${!SRC[@]}"; do echo "$DEST:${TAGS[$i]}"; done
+
+# where the pods pull them from (monitoring.registry.url/<name>:<tag>)
+PULL_URL=$(sed -n '/^registry:/,/^[^ ]/s/^  url: *\([^ ]*\).*/\1/p' <<<"$CONFIG_BLOCK")
+if [[ -n "$PULL_URL" ]]; then
+  echo
+  echo "== mirror mapping (pushed -> pulled by the pods) =="
+  sed -n '/^images:/,/^[^ ]/p' <<<"$CONFIG_BLOCK" \
+    | sed -nE 's/.*\{ *name: *([^,]+), *tag: *([^ }]+) *\}.*/\1 \2/p' \
+    | while read -r n t; do echo "$DEST:$n-$t -> $PULL_URL/$n:$t"; done
+fi

@@ -3,10 +3,11 @@
 # authenticated with AKS Workload Identity (use_federated_token).
 {{- $cfg := required "PROJECT_CONFIG must contain a \"monitoring\" key" .Values.monitoring }}
 {{- $az := $cfg.azure }}
-{{- /* images: <registry.url>:<name>-<tag> (PROJECT_CONFIG .monitoring) */}}
+{{- /* images: <registry.url>/<name>:<tag> (PROJECT_CONFIG .monitoring) */}}
 {{- $url := $cfg.registry.url }}
 {{- $host := first (splitList "/" $url) }}
 {{- $path := join "/" (rest (splitList "/" $url)) }}
+{{- $pfx := ternary (printf "%s/" $path) "" (ne $path "") }}
 {{- $img := $cfg.images }}
 {{- /* Workload Identity ServiceAccount: existing (create: false) or created here.
        clientId/tenantId are only used (clientId required) when create: true. */}}
@@ -39,8 +40,8 @@ securityContext:
 
 tempo:
   registry: {{ $host }}
-  repository: {{ $path }}
-  tag: {{ printf "%s-%s" $img.tempo.name $img.tempo.tag }}
+  repository: {{ $pfx }}{{ $img.tempo.name }}
+  tag: {{ $img.tempo.tag | quote }}
   pullSecrets:
     {{- with $cfg.registry.pullSecret }}
     - {{ . }}

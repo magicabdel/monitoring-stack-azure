@@ -11,10 +11,15 @@ monitoring:
   clusterName: my-cluster
 
   # ---------------------------------------------------------------- images
-  # All images live in ONE repository, one tag per image (see images/push-images.sh):
-  #   <registry.url>:<name>-<tag>     e.g. <url>:grafana-13.3.2-distroless
+  # Pods pull every image from its own repository:
+  #   <registry.url>/<name>:<tag>        e.g. harbor.example.com/monitoring/grafana:13.3.2-distroless
+  # images/push-images.sh only uses ONE transport repository (mirrorUrl, e.g. ECR), one tag
+  # per image, so no per-image repository has to be created there:
+  #   <registry.mirrorUrl>:<name>-<tag>  e.g. <mirrorUrl>:grafana-13.3.2-distroless
+  # Harbor then replicates/mirrors those into <registry.url>/<name>:<tag>.
   registry:
-    url: 123456789012.dkr.ecr.eu-west-1.amazonaws.com/my-project/images
+    url: harbor.example.com/monitoring                                         # pull (Harbor)
+    mirrorUrl: 123456789012.dkr.ecr.eu-west-1.amazonaws.com/my-project/images   # push transport only
     pullSecret: ""      # optional: name of a kubernetes.io/dockerconfigjson Secret in "monitoring" ("" = none)
 
   images:

@@ -96,28 +96,38 @@ with OIDC issuer + workload identity enabled.
   (so zone-aware replication is disabled), Kafka, MinIO.
 
 ## Images
-Every chart pulls from **one configurable repository** with one tag per image, set in
-`monitoring.registry` / `monitoring.images` of `$PROJECT_CONFIG`:
+Two locations, both in `monitoring.registry` of `$PROJECT_CONFIG`:
+
+| Setting | Used by | Layout |
+|---|---|---|
+| `registry.url` | **the pods (pull)**, e.g. your Harbor | `<url>/<name>:<tag>`, one repository per image |
+| `registry.mirrorUrl` | `images/push-images.sh` only (transport, e.g. ECR) | `<mirrorUrl>:<name>-<tag>`, **one** repository, one tag per image, so you don't have to create a repository per image |
+
+Harbor then replicates or mirrors `<mirrorUrl>:<name>-<tag>` into `<url>/<name>:<tag>`.
 
 ```yaml
 registry:
-  url: 123456789012.dkr.ecr.eu-west-1.amazonaws.com/my-project/images   # configurable
+  url: harbor.example.com/monitoring                                          # pull
+  mirrorUrl: 123456789012.dkr.ecr.eu-west-1.amazonaws.com/my-project/images    # push transport
   pullSecret: ""        # optional Secret name -> imagePullSecrets on every pod ("" = none)
 images:
-  grafana: { name: grafana, tag: 13.3.2-distroless }   # -> <url>:grafana-13.3.2-distroless
+  grafana: { name: grafana, tag: 13.3.2-distroless }
+  # pods:   harbor.example.com/monitoring/grafana:13.3.2-distroless
+  # pushed: 123456789012.dkr.ecr.eu-west-1.amazonaws.com/my-project/images:grafana-13.3.2-distroless
   ...
 ```
 
 [`images/images.txt`](images/images.txt) lists the upstream sources. `build:<dir>` entries are rebuilt
 rootless from `images/<dir>/Dockerfile` (Mimir: upstream USER 0, rebuilt as 10001).
 
-Push everything (repository URL read from `monitoring.registry.url`, override with `REPOSITORY_URL=`):
+Push everything to the transport repository (`monitoring.registry.mirrorUrl`, override with `REPOSITORY_URL=`):
 ```bash
 AWS_PROFILE=<profile> PROJECT_CONFIG=/path/to/project-config.yaml images/push-images.sh   # requires AWS_PROFILE
 PROJECT_CONFIG=... DRY_RUN=1 images/push-images.sh                  # show what would be done
 ```
 The script fails if `images.txt` and `monitoring.images` disagree (keep the one-line `{ name: …, tag: … }` form there; the script parses it without yq). When everything has been
-pushed, it prints all image references, one per line. Copies keep all architectures. Rebuilt
+pushed, it prints all pushed image references (one per line) and the `pushed -> pull` mapping for
+the Harbor replication. Copies keep all architectures. Rebuilt
 images are built for linux/amd64 + linux/arm64.
 
 `images/generate-images-list.sh [--check]` prints the image references the helmfile really deploys.
@@ -128,7 +138,6 @@ Optional pull secret (`kubernetes.io/dockerconfigjson`) in namespace `monitoring
 kubectl -n monitoring create secret docker-registry <secret-name> \
   --docker-server=<registry host> --docker-username=<user> --docker-password=<password>
 ```
-(With ECR directly, the token expires after 12h, so refresh it with e.g. a CronJob or external-secrets.)
 
 ## Deploy
 ```bash

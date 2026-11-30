@@ -110,7 +110,7 @@ for i in "${!SRC[@]}"; do
     echo ">> build ${KIND[$i]}/Dockerfile (BASE_IMAGE=$src) -> $dst"
     run docker buildx build --builder "$BUILDER" --platform "$PLATFORMS" --build-arg "BASE_IMAGE=$src" \
       --build-context certs="$CERTS_CTX" \
-      --provenance=false --tag "$dst" --push "${KIND[$i]}"
+      --provenance=false --pull --tag "$dst" --push "${KIND[$i]}"
   fi
 done
 

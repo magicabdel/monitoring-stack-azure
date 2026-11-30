@@ -118,8 +118,8 @@ Identity token exchange).
 
 - **CA certificates**: put the PEM files (`*.crt`) in [`certs/`](certs/README.md). Its content is
   git-ignored. `images/push-images.sh` builds Mimir, Loki and Tempo (`build:` entries in
-  `images/images.txt`) with them at `/etc/ssl/custom-certs/` and sets `SSL_CERT_DIR`, so Go trusts
-  the default bundle **plus** your CAs. Re-run the script after adding or rotating a certificate.
+  `images/images.txt`) with them **merged into the default CA bundle**
+  (`/etc/ssl/certs/ca-certificates.crt` = `SSL_CERT_FILE`; a build-time alpine stage concatenates them). Re-run the script after adding or rotating a certificate.
 - **Proxy**: `observability.proxy` in `$PROJECT_CONFIG`:
   ```yaml
   proxy:

@@ -1,0 +1,64 @@
+# Tempo single binary.
+# Storage: Azure Blob (shared container, prefix from PROJECT_CONFIG .monitoring.azure),
+# authenticated with AKS Workload Identity (use_federated_token).
+{{- $cfg := required "PROJECT_CONFIG must contain a \"monitoring\" key" .Values.monitoring }}
+{{- $az := $cfg.azure }}
+{{- /* images: <registry.url>:<name>-<tag> (PROJECT_CONFIG .monitoring) */}}
+{{- $url := $cfg.registry.url }}
+{{- $host := first (splitList "/" $url) }}
+{{- $path := join "/" (rest (splitList "/" $url)) }}
+{{- $img := $cfg.images }}
+serviceAccount:
+  create: true
+  automountServiceAccountToken: false
+  annotations:
+    azure.workload.identity/client-id: {{ $az.clientId | quote }}
+    azure.workload.identity/tenant-id: {{ $az.tenantId | quote }}
+
+podLabels:
+  azure.workload.identity/use: "true"
+
+securityContext:
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  runAsNonRoot: true
+
+tempo:
+  registry: {{ $host }}
+  repository: {{ $path }}
+  tag: {{ printf "%s-%s" $img.tempo.name $img.tempo.tag }}
+  pullSecrets:
+    {{- with $cfg.registry.pullSecret }}
+    - {{ . }}
+    {{- else }} []
+    {{- end }}
+  reportingEnabled: false
+  storage:
+    trace:
+      backend: azure
+      azure:
+        storage_account_name: {{ $az.storageAccount }}
+        container_name: {{ $az.container }}
+        endpoint_suffix: {{ $az.endpointSuffix }}
+        prefix: {{ $az.prefixes.tempo }}
+        use_federated_token: true
+      local: null
+      wal:
+        path: /var/tempo/wal
+  metricsGenerator:
+    enabled: true
+    remoteWriteUrl: http://mimir-gateway.monitoring.svc/api/v1/push
+  securityContext:
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+
+persistence:
+  enabled: true
+  size: 10Gi
+
+serviceMonitor:
+  enabled: true

@@ -1,0 +1,103 @@
+# Loki monolithic (single binary).
+# Storage: Azure Blob (shared container, prefix from PROJECT_CONFIG .monitoring.azure) through the
+# Thanos objstore client, authenticated with AKS Workload Identity
+# (DefaultAzureCredential, no account key).
+{{- $cfg := required "PROJECT_CONFIG must contain a \"monitoring\" key" .Values.monitoring }}
+{{- $az := $cfg.azure }}
+{{- /* images: <registry.url>:<name>-<tag> (PROJECT_CONFIG .monitoring) */}}
+{{- $url := $cfg.registry.url }}
+{{- $host := first (splitList "/" $url) }}
+{{- $path := join "/" (rest (splitList "/" $url)) }}
+{{- $img := $cfg.images }}
+
+imagePullSecrets:
+  {{- with $cfg.registry.pullSecret }}
+  - name: {{ . }}
+  {{- else }} []
+  {{- end }}
+deploymentMode: Monolithic
+
+serviceAccount:
+  create: true
+  automountServiceAccountToken: false
+  annotations:
+    azure.workload.identity/client-id: {{ $az.clientId | quote }}
+    azure.workload.identity/tenant-id: {{ $az.tenantId | quote }}
+
+defaults:
+  automountServiceAccountToken: false
+
+loki:
+  image:
+    registry: {{ $host }}
+    repository: {{ $path }}
+    tag: {{ printf "%s-%s" $img.loki.name $img.loki.tag }}
+  auth_enabled: false
+  automountServiceAccountToken: false
+  podLabels:
+    azure.workload.identity/use: "true"
+  structuredConfig:
+    ruler_storage:
+      storage_prefix: {{ $az.prefixes.lokiRuler }}
+  commonConfig:
+    replication_factor: 1
+  storage:
+    type: azure
+    use_thanos_objstore: true
+    bucketNames:
+      chunks: {{ $az.container }}
+      ruler: {{ $az.container }}
+      admin: {{ $az.container }}
+    object_store:
+      type: azure
+      storage_prefix: {{ $az.prefixes.loki }}
+      azure:
+        account_name: {{ $az.storageAccount }}
+        endpoint_suffix: {{ $az.endpointSuffix }}
+  schemaConfig:
+    configs:
+      - from: "2024-04-01"
+        store: tsdb
+        object_store: azure
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h
+  podSecurityContext:
+    fsGroup: 10001
+    fsGroupChangePolicy: OnRootMismatch
+    runAsGroup: 10001
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+
+singleBinary:
+  replicas: 1
+  sidecar: false          # rules sidecar needs API access; not used
+  persistence:
+    enabled: true
+    size: 20Gi
+
+# Disable extra components (extra images / not needed for monolithic)
+gateway:
+  enabled: false
+lokiCanary:
+  enabled: false
+test:
+  enabled: false
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+sidecar:
+  rules:
+    enabled: false
+
+# Other modes off
+read:
+  replicas: 0
+write:
+  replicas: 0
+backend:
+  replicas: 0

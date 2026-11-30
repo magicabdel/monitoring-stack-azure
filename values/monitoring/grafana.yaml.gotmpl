@@ -1,0 +1,142 @@
+# Grafana with static datasources (Mimir, Alertmanager, Loki, Tempo)
+# and the dashboards sidecar (needs API access -> projected token).
+{{- $cfg := required "PROJECT_CONFIG must contain a \"monitoring\" key" .Values.monitoring }}
+{{- /* images: <registry.url>:<name>-<tag> (PROJECT_CONFIG .monitoring) */}}
+{{- $url := $cfg.registry.url }}
+{{- $host := first (splitList "/" $url) }}
+{{- $path := join "/" (rest (splitList "/" $url)) }}
+{{- $img := $cfg.images }}
+
+global:
+  imagePullSecrets:
+    {{- with $cfg.registry.pullSecret }}
+    - {{ . }}
+    {{- else }} []
+    {{- end }}
+
+image:
+  registry: {{ $host }}
+  repository: {{ $path }}
+  tag: {{ printf "%s-%s" $img.grafana.name $img.grafana.tag }}
+
+automountServiceAccountToken: false
+serviceAccount:
+  create: true
+  automountServiceAccountToken: false
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 472
+  runAsGroup: 472
+  fsGroup: 472
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+
+initChownData:
+  enabled: false   # busybox init container runs as root
+
+testFramework:
+  enabled: false
+
+persistence:
+  enabled: true
+  size: 5Gi
+
+serviceMonitor:
+  enabled: true
+
+extraVolumes:
+  - name: kube-api-access
+    projected:
+      defaultMode: 0444
+      sources:
+        - serviceAccountToken:
+            path: token
+            expirationSeconds: 3607
+        - configMap:
+            name: kube-root-ca.crt
+            items:
+              - key: ca.crt
+                path: ca.crt
+        - downwardAPI:
+            items:
+              - path: namespace
+                fieldRef:
+                  fieldPath: metadata.namespace
+
+sidecar:
+  image:
+    registry: {{ $host }}
+    repository: {{ $path }}
+    tag: {{ printf "%s-%s" $img.k8sSidecar.name $img.k8sSidecar.tag }}
+  securityContext:
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+    seccompProfile:
+      type: RuntimeDefault
+  dashboards:
+    enabled: true
+    label: grafana_dashboard
+    labelValue: "1"
+    searchNamespace: ALL
+    folderAnnotation: grafana_folder
+    provider:
+      foldersFromFilesStructure: true
+    extraMounts:
+      - name: kube-api-access
+        mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+        readOnly: true
+  datasources:
+    enabled: false
+
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: Mimir
+        uid: prometheus
+        type: prometheus
+        url: http://mimir-gateway.monitoring.svc/prometheus
+        access: proxy
+        isDefault: true
+        jsonData:
+          prometheusType: Mimir
+          timeInterval: 30s
+      - name: Alertmanager
+        uid: alertmanager
+        type: alertmanager
+        url: http://kps-alertmanager.monitoring.svc:9093
+        access: proxy
+        jsonData:
+          implementation: prometheus
+      - name: Loki
+        uid: loki
+        type: loki
+        url: http://loki.monitoring.svc:3100
+        access: proxy
+        jsonData:
+          derivedFields:
+            - datasourceUid: tempo
+              matcherRegex: '(?:trace_id|traceID|traceId)=(\w+)'
+              name: TraceID
+              url: "$${__value.raw}"
+      - name: Tempo
+        uid: tempo
+        type: tempo
+        url: http://tempo.monitoring.svc:3200
+        access: proxy
+        jsonData:
+          tracesToLogsV2:
+            datasourceUid: loki
+          serviceMap:
+            datasourceUid: prometheus
+          nodeGraph:
+            enabled: true

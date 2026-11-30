@@ -1,0 +1,65 @@
+# Monitoring stack for namespace "monitoring".
+# Charts are vendored in charts/ (refresh with charts/update-charts.sh).
+# Settings: the project-wide config file given by $PROJECT_CONFIG; its
+# "monitoring" key is used as .Values.monitoring in values/monitoring/*.gotmpl
+# (example: values/monitoring/project-config.example.yaml).
+{{- $PROJECT_CONFIG := requiredEnv "PROJECT_CONFIG" }}
+{{- if not (isAbs $PROJECT_CONFIG) }}{{ $PROJECT_CONFIG = printf "%s/%s" (env "PWD") $PROJECT_CONFIG }}{{ end }}
+environments:
+  default:
+    values:
+      - {{ $PROJECT_CONFIG }}
+---
+helmDefaults:
+  skipDeps: true          # subcharts are vendored too, no repo access needed
+  createNamespace: true
+  wait: true
+  timeout: 900
+
+releases:
+  - name: kube-prometheus-stack
+    namespace: monitoring
+    chart: ../charts/kube-prometheus-stack  # 94.2.2 (vendored, charts/update-charts.sh)
+    values:
+      - ../values/monitoring/kube-prometheus-stack.yaml.gotmpl
+
+  - name: mimir
+    namespace: monitoring
+    chart: ../charts/mimir-distributed  # 6.2.2 (vendored, charts/update-charts.sh)
+    values:
+      - ../values/monitoring/mimir.yaml.gotmpl
+    # The mimir-distributed chart has no automountServiceAccountToken knob on
+    # pods, so every workload is patched (requires the `kustomize` binary).
+    jsonPatches:
+      - target:
+          kind: (Deployment|StatefulSet|DaemonSet)
+          name: ".*"
+        patch:
+          - op: add
+            path: /spec/template/spec/automountServiceAccountToken
+            value: false
+      - target:
+          kind: Job          # helm test hook (mimir-smoke-test)
+          name: ".*"
+        patch:
+          - op: add
+            path: /spec/template/spec/automountServiceAccountToken
+            value: false
+
+  - name: loki
+    namespace: monitoring
+    chart: ../charts/loki  # 21.6.4 (vendored, charts/update-charts.sh)
+    values:
+      - ../values/monitoring/loki.yaml.gotmpl
+
+  - name: tempo
+    namespace: monitoring
+    chart: ../charts/tempo  # 3.2.1 (vendored, charts/update-charts.sh)
+    values:
+      - ../values/monitoring/tempo.yaml.gotmpl
+
+  - name: grafana
+    namespace: monitoring
+    chart: ../charts/grafana  # 14.6.1 (vendored, charts/update-charts.sh)
+    values:
+      - ../values/monitoring/grafana.yaml.gotmpl

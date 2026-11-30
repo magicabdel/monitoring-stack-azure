@@ -1,0 +1,233 @@
+# kube-prometheus-stack: Prometheus Operator, Prometheus (remote_write -> Mimir),
+# Alertmanager, node-exporter, kube-state-metrics.
+# Grafana is deployed by its own release (05-grafana.yaml); only the dashboards
+# ConfigMaps are rendered here.
+#
+# Security: every pod has automountServiceAccountToken=false and runAsNonRoot=true.
+# Components that MUST talk to the Kubernetes API (operator, prometheus SD,
+# kube-state-metrics) get an explicitly projected, short-lived token volume
+# mounted at the standard path instead of the auto-mounted one.
+
+{{- $cfg := required "PROJECT_CONFIG must contain a \"monitoring\" key" .Values.monitoring }}
+{{- /* images: <registry.url>:<name>-<tag> (PROJECT_CONFIG .monitoring) */}}
+{{- $url := $cfg.registry.url }}
+{{- $host := first (splitList "/" $url) }}
+{{- $path := join "/" (rest (splitList "/" $url)) }}
+{{- $img := $cfg.images }}
+
+fullnameOverride: kps
+
+global:
+  imagePullSecrets:
+    {{- with $cfg.registry.pullSecret }}
+    - name: {{ . }}
+    {{- else }} []
+    {{- end }}
+
+crds:
+  enabled: true
+
+## ---------------------------------------------------------------- Grafana
+grafana:
+  enabled: false
+  forceDeployDashboards: true   # ConfigMaps labelled grafana_dashboard=1 picked by the grafana sidecar
+  forceDeployDatasources: false
+
+## ---------------------------------------------------------------- Operator
+prometheusOperator:
+  image:
+    registry: {{ $host }}
+    repository: {{ $path }}
+    tag: {{ printf "%s-%s" $img.prometheusOperator.name $img.prometheusOperator.tag }}
+  prometheusConfigReloader:
+    image:
+      registry: {{ $host }}
+      repository: {{ $path }}
+      tag: {{ printf "%s-%s" $img.prometheusConfigReloader.name $img.prometheusConfigReloader.tag }}
+  automountServiceAccountToken: false
+  serviceAccount:
+    create: true
+    automountServiceAccountToken: false
+  # Admission webhook disabled: its cert-gen Jobs need API access and an extra
+  # image (kube-webhook-certgen). Enable + use cert-manager if you need it.
+  admissionWebhooks:
+    enabled: false
+  tls:
+    enabled: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    fsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+  extraVolumes:
+    - name: kube-api-access
+      projected:
+        defaultMode: 0444
+        sources:
+          - serviceAccountToken:
+              path: token
+              expirationSeconds: 3607
+          - configMap:
+              name: kube-root-ca.crt
+              items:
+                - key: ca.crt
+                  path: ca.crt
+          - downwardAPI:
+              items:
+                - path: namespace
+                  fieldRef:
+                    fieldPath: metadata.namespace
+  extraVolumeMounts:
+    - name: kube-api-access
+      mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+      readOnly: true
+
+## ---------------------------------------------------------------- Prometheus
+prometheus:
+  serviceAccount:
+    create: true
+    automountServiceAccountToken: false
+  prometheusSpec:
+    image:
+      registry: {{ $host }}
+      repository: {{ $path }}
+      tag: {{ printf "%s-%s" $img.prometheus.name $img.prometheus.tag }}
+    # tag is not a semver anymore -> give the operator the real version
+    version: {{ regexFind "^v?[0-9]+\\.[0-9]+\\.[0-9]+" $img.prometheus.tag }}
+    automountServiceAccountToken: false
+    replicas: 1
+    retention: 24h           # long-term data lives in Mimir
+    remoteWrite:
+      - url: http://mimir-gateway.monitoring.svc/api/v1/push
+        queueConfig:
+          maxSamplesPerSend: 2000
+    externalLabels:
+      cluster: {{ $cfg.clusterName }}
+    replicaExternalLabelName: prometheus_replica
+    # pick up all ServiceMonitors/PodMonitors/Rules, not only those of this release
+    ruleSelectorNilUsesHelmValues: false
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    scrapeConfigSelectorNilUsesHelmValues: false
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 2000
+      fsGroup: 2000
+      seccompProfile:
+        type: RuntimeDefault
+    volumes:
+      - name: kube-api-access
+        projected:
+          defaultMode: 0444
+          sources:
+            - serviceAccountToken:
+                path: token
+                expirationSeconds: 3607
+            - configMap:
+                name: kube-root-ca.crt
+                items:
+                  - key: ca.crt
+                    path: ca.crt
+            - downwardAPI:
+                items:
+                  - path: namespace
+                    fieldRef:
+                      fieldPath: metadata.namespace
+    volumeMounts:            # mounted into the "prometheus" container (k8s service discovery)
+      - name: kube-api-access
+        mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+        readOnly: true
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 20Gi
+
+## ---------------------------------------------------------------- Alertmanager
+alertmanager:
+  serviceAccount:
+    create: true
+    automountServiceAccountToken: false
+  alertmanagerSpec:
+    image:
+      registry: {{ $host }}
+      repository: {{ $path }}
+      tag: {{ printf "%s-%s" $img.alertmanager.name $img.alertmanager.tag }}
+    version: {{ regexFind "^v?[0-9]+\\.[0-9]+\\.[0-9]+" $img.alertmanager.tag }}
+    automountServiceAccountToken: false
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 2000
+      fsGroup: 2000
+      seccompProfile:
+        type: RuntimeDefault
+
+## ---------------------------------------------------------------- kube-state-metrics
+kube-state-metrics:
+  image:
+    registry: {{ $host }}
+    repository: {{ $path }}
+    tag: {{ printf "%s-%s" $img.kubeStateMetrics.name $img.kubeStateMetrics.tag }}
+  automountServiceAccountToken: false
+  serviceAccount:
+    create: true
+    automountServiceAccountToken: false
+  securityContext:
+    enabled: true
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    fsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  volumes:
+    - name: kube-api-access
+      projected:
+        defaultMode: 0444
+        sources:
+          - serviceAccountToken:
+              path: token
+              expirationSeconds: 3607
+          - configMap:
+              name: kube-root-ca.crt
+              items:
+                - key: ca.crt
+                  path: ca.crt
+          - downwardAPI:
+              items:
+                - path: namespace
+                  fieldRef:
+                    fieldPath: metadata.namespace
+  volumeMounts:
+    - name: kube-api-access
+      mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+      readOnly: true
+
+## ---------------------------------------------------------------- node-exporter
+prometheus-node-exporter:
+  image:
+    registry: {{ $host }}
+    repository: {{ $path }}
+    tag: {{ printf "%s-%s" $img.nodeExporter.name $img.nodeExporter.tag }}
+    distroless: false   # the tag already includes "-distroless"
+  version: {{ regexFind "^v?[0-9]+\\.[0-9]+\\.[0-9]+" $img.nodeExporter.tag }}   # chart does semver checks on it
+  serviceAccount:
+    create: true
+    automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    fsGroup: 65534

@@ -1,0 +1,120 @@
+# monitoring-stack
+
+Helmfile (`helmfile.d/00-monitoring.yaml.gotmpl`), with all charts **vendored in `charts/`**, deploying into namespace **`monitoring`** on **AKS**:
+
+| # | Release | Chart (source, vendored in `charts/`) | Version |
+|---|---------|-------|---------|
+| 01 | kube-prometheus-stack (Prometheus Operator, Prometheus → remote_write to Mimir, Alertmanager, node-exporter, kube-state-metrics, dashboards) | prometheus-community/kube-prometheus-stack | 94.2.2 |
+| 02 | mimir (classic architecture, no Kafka) | grafana/mimir-distributed | 6.2.2 |
+| 03 | loki (monolithic) | grafana-community/loki | 21.6.4 |
+| 04 | tempo (single binary; metrics-generator → Mimir) | grafana-community/tempo | 3.2.1 |
+| 05 | grafana (datasources: Mimir, Alertmanager, Loki, Tempo) | grafana-community/grafana | 14.6.1 |
+
+All settings come from the project-wide config file given by **`$PROJECT_CONFIG`** (required). Only its
+**`monitoring`** key is used, as `.Values.monitoring` in `values/monitoring/*.gotmpl`. See
+[`values/monitoring/project-config.example.yaml`](values/monitoring/project-config.example.yaml).
+
+```yaml
+# $PROJECT_CONFIG
+otherStuff: ...
+monitoring:
+  clusterName: my-cluster
+  registry: { url: ..., pullSecret: "" }
+  images:   { grafana: { name: grafana, tag: 13.3.2-distroless }, ... }
+  azure:    { tenantId: ..., clientId: ..., storageAccount: ..., container: ..., prefixes: {...} }
+  retention: { mimir: 30d }
+```
+
+## Object storage: Azure Blob + Managed Identity
+One storage account, **one container**, one prefix per service:
+
+```
+<storageAccount>/<container>/
+├── mimirblocks/        Mimir TSDB blocks
+├── mimirruler/         Mimir ruler store (ruler disabled, reserved)
+├── mimiralertmanager/  Mimir alertmanager store (disabled, reserved)
+├── loki/               Loki chunks + TSDB index
+├── lokiruler/          Loki ruler store
+└── tempo/              Tempo trace blocks
+```
+(Mimir only accepts letters + digits in prefixes.)
+
+Auth is **AKS Workload Identity** with a **user-assigned managed identity**, no keys or secrets:
+- ServiceAccounts `mimir`, `loki`, `tempo` are annotated with `azure.workload.identity/client-id`,
+  and their pods are labelled with `azure.workload.identity/use: "true"`.
+- The workload-identity webhook injects `AZURE_CLIENT_ID/TENANT_ID/FEDERATED_TOKEN_FILE` and its
+  own projected token (`/var/run/secrets/azure/tokens`). This works with
+  `automountServiceAccountToken: false`.
+- Mimir and Loki use the Thanos objstore Azure client (no key ⇒ `DefaultAzureCredential` ⇒ workload
+  identity). Tempo uses `use_federated_token: true`.
+- The identity gets **Storage Blob Data Contributor** on the container only.
+
+One-time setup (creates storage account/container, identity, 3 federated credentials, role assignment):
+```bash
+az aks update -g $AKS_RG -n $AKS_NAME --enable-oidc-issuer --enable-workload-identity
+RG=rg-monitoring LOCATION=westeurope AKS_RG=$AKS_RG AKS_NAME=$AKS_NAME \
+STORAGE_ACCOUNT=mymonitoringsa azure/setup-workload-identity.sh
+# -> copy the printed values into monitoring.azure of your PROJECT_CONFIG
+```
+
+## Charts
+All charts, including their subcharts, are vendored under `charts/<name>/`, and the helmfile uses
+them with `skipDeps: true`, so no Helm repository access is needed at deploy time.
+To bump a chart, edit the version in `charts/update-charts.sh`, run it, review the diff, then
+re-check images (`images/generate-images-list.sh`).
+
+## Requirements
+`helm`, `helmfile`, **`kustomize`** in `PATH` (the mimir release uses `jsonPatches` because the
+mimir-distributed chart has no pod-level `automountServiceAccountToken` setting), and an AKS cluster
+with OIDC issuer + workload identity enabled.
+
+## Security constraints
+- **`automountServiceAccountToken: false`** on every ServiceAccount **and** every pod spec
+  (incl. `Prometheus`/`Alertmanager` CRs; Mimir via helmfile `jsonPatches`).
+- **`runAsNonRoot: true`** with an explicit numeric `runAsUser` on every pod.
+- Components that must call the Kubernetes API (prometheus-operator, Prometheus k8s SD,
+  kube-state-metrics, Grafana dashboards sidecar) get an **explicit projected short-lived token**
+  (`kube-api-access` volume) mounted only into the container that needs it.
+- Removed components that need root or API access: Grafana `initChownData`, the operator admission
+  webhook and its certgen Jobs, Loki gateway/canary/memcached/rules-sidecar, Mimir rollout-operator
+  (so zone-aware replication is disabled), Kafka, MinIO.
+
+## Images
+Every chart pulls from **one configurable repository** with one tag per image, set in
+`monitoring.registry` / `monitoring.images` of `$PROJECT_CONFIG`:
+
+```yaml
+registry:
+  url: 123456789012.dkr.ecr.eu-west-1.amazonaws.com/my-project/images   # configurable
+  pullSecret: ""        # optional Secret name -> imagePullSecrets on every pod ("" = none)
+images:
+  grafana: { name: grafana, tag: 13.3.2-distroless }   # -> <url>:grafana-13.3.2-distroless
+  ...
+```
+
+[`images/images.txt`](images/images.txt) lists the upstream sources. `build:<dir>` entries are rebuilt
+rootless from `images/<dir>/Dockerfile` (Mimir: upstream USER 0, rebuilt as 10001).
+
+Push everything (repository URL read from `monitoring.registry.url`, override with `REPOSITORY_URL=`):
+```bash
+AWS_PROFILE=<profile> PROJECT_CONFIG=/path/to/project-config.yaml images/push-images.sh   # requires AWS_PROFILE
+PROJECT_CONFIG=... DRY_RUN=1 images/push-images.sh                  # show what would be done
+```
+The script fails if `images.txt` and `monitoring.images` disagree (keep the one-line `{ name: …, tag: … }` form there; the script parses it without yq). When everything has been
+pushed, it prints all image references, one per line. Copies keep all architectures. Rebuilt
+images are built for linux/amd64 + linux/arm64.
+
+`images/generate-images-list.sh [--check]` prints the image references the helmfile really deploys.
+
+Optional pull secret (`kubernetes.io/dockerconfigjson`) in namespace `monitoring`. Create it, then set
+`monitoring.registry.pullSecret: <secret-name>` (empty = no `imagePullSecrets`):
+```bash
+kubectl -n monitoring create secret docker-registry <secret-name> \
+  --docker-server=<registry host> --docker-username=<user> --docker-password=<password>
+```
+(With ECR directly, the token expires after 12h, so refresh it with e.g. a CronJob or external-secrets.)
+
+## Deploy
+```bash
+PROJECT_CONFIG=/path/to/project-config.yaml helmfile apply      # or: helmfile template
+```

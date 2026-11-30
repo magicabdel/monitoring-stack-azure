@@ -1,0 +1,139 @@
+# Grafana Mimir (mimir-distributed), "classic" architecture (no Kafka).
+#
+# Object storage: Azure Blob, shared container, prefixes from PROJECT_CONFIG .monitoring.azure.
+# Auth: AKS Workload Identity (user-assigned managed identity). The webhook
+# injects AZURE_CLIENT_ID / AZURE_TENANT_ID / AZURE_FEDERATED_TOKEN_FILE and a
+# projected token at /var/run/secrets/azure/tokens (independent of
+# automountServiceAccountToken, which stays false). No account key is set, so
+# the Azure SDK DefaultAzureCredential uses the workload identity token.
+#
+# Images: upstream grafana/mimir declares USER 0. The rootless rebuild lives in
+# images/mimir/Dockerfile (pushed by images/push-images.sh).
+{{- $cfg := required "PROJECT_CONFIG must contain a \"monitoring\" key" .Values.monitoring }}
+{{- $az := $cfg.azure }}
+{{- /* images: <registry.url>:<name>-<tag> (PROJECT_CONFIG .monitoring) */}}
+{{- $url := $cfg.registry.url }}
+{{- $host := first (splitList "/" $url) }}
+{{- $path := join "/" (rest (splitList "/" $url)) }}
+{{- $img := $cfg.images }}
+
+image:
+  repository: {{ $url }}
+  tag: {{ printf "%s-%s" $img.mimir.name $img.mimir.tag }}
+  pullSecrets:            # also used by the gateway (nginx)
+    {{- with $cfg.registry.pullSecret }}
+    - {{ . }}
+    {{- else }} []
+    {{- end }}
+
+serviceAccount:
+  create: false        # created below (chart has no automount / WI knobs)
+  name: mimir
+
+extraObjects:
+  - apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: mimir
+      annotations:
+        azure.workload.identity/client-id: {{ $az.clientId | quote }}
+        azure.workload.identity/tenant-id: {{ $az.tenantId | quote }}
+    automountServiceAccountToken: false
+
+global:
+  podLabels:
+    azure.workload.identity/use: "true"
+
+mimir:
+  structuredConfig:
+    usage_stats:
+      enabled: false
+    # --- classic architecture (from chart's classic-architecture.yaml)
+    ingest_storage:
+      enabled: false
+      kafka:
+        address: null
+        topic: null
+        auto_create_topic_default_partitions: null
+    distributor:
+      remote_timeout: null
+    ingester:
+      push_grpc_method_enabled: null
+    limits:
+      ingestion_rate: 100000
+      max_global_series_per_user: 3000000
+      compactor_blocks_retention_period: {{ $cfg.retention.mimir }}
+    # --- Azure Blob storage (one container, one prefix per store)
+    common:
+      storage:
+        backend: azure
+        azure:
+          account_name: {{ $az.storageAccount }}
+          container_name: {{ $az.container }}
+          endpoint_suffix: {{ $az.endpointSuffix }}
+    blocks_storage:
+      backend: azure        # chart default is s3
+      storage_prefix: {{ $az.prefixes.mimirBlocks }}
+    ruler_storage:
+      storage_prefix: {{ $az.prefixes.mimirRuler }}
+    alertmanager_storage:
+      storage_prefix: {{ $az.prefixes.mimirAlertmanager }}
+
+kafka:
+  enabled: false
+
+minio:
+  enabled: false
+
+# --- components
+# Zone-aware replication needs the rollout-operator (k8s API + webhooks) -> off.
+rollout_operator:
+  enabled: false
+
+ingester:
+  replicas: 3
+  zoneAwareReplication:
+    enabled: false
+  persistentVolume:
+    size: 20Gi
+
+store_gateway:
+  replicas: 1
+  zoneAwareReplication:
+    enabled: false
+
+# Alerting/recording rules are evaluated by Prometheus; alerts go to the
+# kube-prometheus-stack Alertmanager.
+ruler:
+  enabled: false
+alertmanager:
+  enabled: false
+  zoneAwareReplication:
+    enabled: false
+
+overrides_exporter:
+  enabled: false
+
+gateway:
+  enabled: true     # nginxinc/nginx-unprivileged (USER 101)
+  replicas: 1
+  nginx:
+    image:
+      registry: {{ $host }}
+      repository: {{ $path }}
+      tag: {{ printf "%s-%s" $img.nginx.name $img.nginx.tag }}
+
+smoke_test:
+  enabled: false
+continuous_test:
+  enabled: false
+
+metaMonitoring:
+  serviceMonitor:
+    enabled: true
+  dashboards:
+    enabled: true
+  prometheusRule:
+    enabled: true
+    mimirAlerts: true
+    mimirRules: true

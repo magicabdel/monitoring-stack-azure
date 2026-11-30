@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Push every image of the stack to a single ECR repository, one tag per image:
+#   123456789012.dkr.ecr.eu-west-1.amazonaws.com/my-project/images:<TAG>
+# TAG = <image name>-<upstream tag>, e.g.
+#   docker.io/grafana/grafana:13.3.2-distroless -> my-project/images:grafana-13.3.2-distroless
+#
+# - rootless upstream images are copied registry-to-registry with all
+#   architectures (docker buildx imagetools create)
+# - "build:<dir>" entries are rebuilt rootless from images/<dir>/Dockerfile
+#   for linux/amd64 + linux/arm64 and pushed
+#
+# Usage: images/push-images.sh            # push
+#        DRY_RUN=1 images/push-images.sh  # only print what would be done
+# Needs PROJECT_CONFIG=<project config file> (reads its "monitoring" key).
+set -euo pipefail
+cd "$(dirname "$0")"
+
+# Settings come from the "monitoring" key of the project config ($PROJECT_CONFIG)
+: "${PROJECT_CONFIG:?set PROJECT_CONFIG to the project config file (see values/monitoring/project-config.example.yaml)}"
+PROJECT_CONFIG=$(cd "$OLDPWD" && realpath "$PROJECT_CONFIG")
+# extract the "monitoring:" top-level block, de-indented by 2 spaces
+CONFIG_BLOCK=$(awk '/^[^ #]/{inblk=($0 ~ /^monitoring:/); next} inblk{sub(/^  /,""); print}' "$PROJECT_CONFIG")
+[[ -n "$CONFIG_BLOCK" ]] || { echo "no \"monitoring:\" key in $PROJECT_CONFIG" >&2; exit 1; }
+
+export AWS_PROFILE=${AWS_PROFILE:?set AWS_PROFILE to the AWS CLI profile with push access to the ECR repository}
+# repository URL: REPOSITORY_URL env, else monitoring.registry.url
+REPOSITORY_URL=${REPOSITORY_URL:-$(sed -n '/^registry:/,/^[^ ]/s/^  url: *//p' <<<"$CONFIG_BLOCK")}
+REGISTRY=${REPOSITORY_URL%%/*}               # 123456789012.dkr.ecr.eu-west-1.amazonaws.com
+REPOSITORY=${REPOSITORY_URL#*/}              # my-project/images
+AWS_REGION=${AWS_REGION:-$(cut -d. -f4 <<<"$REGISTRY")}
+PLATFORMS=${PLATFORMS:-linux/amd64,linux/arm64}
+DEST="$REGISTRY/$REPOSITORY"
+
+run() { if [[ "${DRY_RUN:-}" == 1 ]]; then echo "+ $*"; else "$@"; fi; }
+
+# <registry>/<path>/<name>:<tag> -> <name>-<tag>  (ECR tag charset: [A-Za-z0-9_.-], max 128)
+to_tag() {
+  local ref=${1%@*} name tag
+  name=${ref##*/}; tag=${name#*:}; name=${name%%:*}
+  [[ "$tag" == "$name" ]] && tag=latest
+  echo "${name}-${tag}" | tr -c 'A-Za-z0-9_.\n-' '_' | cut -c1-128
+}
+
+# ---- parse images.txt
+declare -a SRC=() KIND=() TAGS=()
+while read -r first second _; do
+  [[ -z "$first" || "$first" == \#* ]] && continue
+  if [[ "$first" == build:* ]]; then KIND+=("${first#build:}"); SRC+=("$second")
+  else KIND+=("copy"); SRC+=("$first"); fi
+  TAGS+=("$(to_tag "${SRC[-1]}")")
+done < images.txt
+
+dups=$(printf '%s\n' "${TAGS[@]}" | sort | uniq -d)
+[[ -z "$dups" ]] || { echo "duplicate tags: $dups" >&2; exit 1; }
+
+# tags must match what the charts reference (monitoring.images.<x>: name-tag)
+expected=$(sed -n '/^images:/,/^[^ ]/p' <<<"$CONFIG_BLOCK" | sed -nE 's/.*\{ *name: *([^,]+), *tag: *([^ }]+) *\}.*/\1-\2/p' | sort)
+if ! diff <(printf '%s\n' "${TAGS[@]}" | sort) <(echo "$expected") >&2; then
+  echo "images.txt and $PROJECT_CONFIG (monitoring.images) are out of sync (< images.txt, > project config)" >&2; exit 1
+fi
+
+# ---- login / repository
+echo ">> AWS_PROFILE=$AWS_PROFILE  ->  $DEST"
+if [[ "${DRY_RUN:-}" != 1 ]]; then
+  aws sts get-caller-identity --query Arn --output text
+  aws ecr describe-repositories --region "$AWS_REGION" --repository-names "$REPOSITORY" >/dev/null 2>&1 || \
+    aws ecr create-repository --region "$AWS_REGION" --repository-name "$REPOSITORY" \
+      --image-scanning-configuration scanOnPush=true >/dev/null
+  aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$REGISTRY"
+fi
+
+# multi-platform builds need a docker-container buildx builder
+BUILDER=${BUILDER:-monitoring-multiarch}
+if [[ "${DRY_RUN:-}" != 1 ]] && ! docker buildx inspect "$BUILDER" >/dev/null 2>&1; then
+  docker buildx create --name "$BUILDER" --driver docker-container >/dev/null
+fi
+
+# ---- push
+for i in "${!SRC[@]}"; do
+  src=${SRC[$i]} dst="$DEST:${TAGS[$i]}"
+  if [[ "${KIND[$i]}" == copy ]]; then
+    echo ">> copy  $src -> $dst"
+    run docker buildx imagetools create --tag "$dst" "$src"
+  else
+    echo ">> build ${KIND[$i]}/Dockerfile (BASE_IMAGE=$src) -> $dst"
+    run docker buildx build --builder "$BUILDER" --platform "$PLATFORMS" --build-arg "BASE_IMAGE=$src" \
+      --provenance=false --tag "$dst" --push "${KIND[$i]}"
+  fi
+done
+
+# ---- summary (only reached when everything above succeeded)
+echo
+echo "== pushed images =="
+for i in "${!SRC[@]}"; do echo "$DEST:${TAGS[$i]}"; done

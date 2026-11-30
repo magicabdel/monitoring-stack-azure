@@ -1,7 +1,7 @@
 # Grafana with static datasources (Mimir, Alertmanager, Loki, Tempo)
 # and the dashboards sidecar (needs API access -> projected token).
-{{- $cfg := required "PROJECT_CONFIG must contain a \"monitoring\" key" .Values.monitoring }}
-{{- /* images: <registry.url>/<name>:<tag> (PROJECT_CONFIG .monitoring) */}}
+{{- $cfg := required "PROJECT_CONFIG must contain a \"observability\" key" .Values.observability }}
+{{- /* images: <registry.url>/<name>:<tag> (PROJECT_CONFIG .observability) */}}
 {{- $url := $cfg.registry.url }}
 {{- $host := first (splitList "/" $url) }}
 {{- $path := join "/" (rest (splitList "/" $url)) }}

@@ -1,6 +1,6 @@
-# monitoring-stack
+# observability-stack
 
-Helmfile (`helmfile.d/00-monitoring.yaml.gotmpl`), with all charts **vendored in `charts/`**, deploying into namespace **`monitoring.namespace`** (default `observability`) on **AKS**:
+Helmfile (`helmfile.d/00-monitoring.yaml.gotmpl`), with all charts **vendored in `charts/`**, deploying into namespace **`observability.namespace`** (default `observability`) on **AKS**:
 
 | # | Release | Chart (source, vendored in `charts/`) | Version |
 |---|---------|-------|---------|
@@ -11,13 +11,13 @@ Helmfile (`helmfile.d/00-monitoring.yaml.gotmpl`), with all charts **vendored in
 | 05 | grafana (datasources: Mimir, Alertmanager, Loki, Tempo) | grafana-community/grafana | 14.6.1 |
 
 All settings come from the project-wide config file given by **`$PROJECT_CONFIG`** (required). Only its
-**`monitoring`** key is used, as `.Values.monitoring` in `values/monitoring/*.gotmpl`. See
-[`values/monitoring/project-config.example.yaml`](values/monitoring/project-config.example.yaml).
+**`observability`** key is used, as `.Values.observability` in `values/observability/*.gotmpl`. See
+[`values/observability/project-config.example.yaml`](values/observability/project-config.example.yaml).
 
 ```yaml
 # $PROJECT_CONFIG
 otherStuff: ...
-monitoring:
+observability:
   clusterName: my-cluster
   registry: { url: ..., pullSecret: "" }
   images:   { grafana: { name: grafana, tag: 13.3.2-distroless }, ... }
@@ -41,7 +41,7 @@ One storage account, **one container**, one prefix per service:
 
 Auth is **AKS Workload Identity** with a **user-assigned managed identity**, no keys or secrets:
 - The pods of Mimir, Loki and Tempo are labelled `azure.workload.identity/use: "true"` and run with
-  the ServiceAccounts set in `monitoring.azure.serviceAccounts`:
+  the ServiceAccounts set in `observability.azure.serviceAccounts`:
   ```yaml
   azure:
     serviceAccounts:
@@ -68,9 +68,9 @@ Auth is **AKS Workload Identity** with a **user-assigned managed identity**, no 
 One-time setup (creates storage account/container, identity, 3 federated credentials, role assignment):
 ```bash
 az aks update -g $AKS_RG -n $AKS_NAME --enable-oidc-issuer --enable-workload-identity
-RG=rg-monitoring LOCATION=westeurope AKS_RG=$AKS_RG AKS_NAME=$AKS_NAME \
-STORAGE_ACCOUNT=mymonitoringsa azure/setup-workload-identity.sh
-# -> copy the printed values into monitoring.azure of your PROJECT_CONFIG
+RG=rg-observability LOCATION=westeurope AKS_RG=$AKS_RG AKS_NAME=$AKS_NAME \
+STORAGE_ACCOUNT=myobservabilitysa azure/setup-workload-identity.sh
+# -> copy the printed values into observability.azure of your PROJECT_CONFIG
 ```
 
 ## Charts
@@ -80,7 +80,7 @@ To bump a chart, edit the version in `charts/update-charts.sh`, run it, review t
 re-check images (`images/generate-images-list.sh`).
 
 ## Namespace
-Set `monitoring.namespace` in `$PROJECT_CONFIG` (default `observability`). The releases use it, and
+Set `observability.namespace` in `$PROJECT_CONFIG` (default `observability`). The releases use it, and
 every in-cluster URL (Prometheus/Tempo remote_write to Mimir, Grafana datasources) is built from
 `.Release.Namespace`. Outside the repo, also update:
 - the federated credential subjects `system:serviceaccount:<namespace>:<sa>` on the managed identity
@@ -104,7 +104,7 @@ with OIDC issuer + workload identity enabled.
   (so zone-aware replication is disabled), Kafka, MinIO.
 
 ## Images
-Two locations, both in `monitoring.registry` of `$PROJECT_CONFIG`:
+Two locations, both in `observability.registry` of `$PROJECT_CONFIG`:
 
 | Setting | Used by | Layout |
 |---|---|---|
@@ -115,12 +115,12 @@ Harbor then replicates or mirrors `<mirrorUrl>:<name>-<tag>` into `<url>/<name>:
 
 ```yaml
 registry:
-  url: harbor.example.com/monitoring                                          # pull
+  url: harbor.example.com/observability                                          # pull
   mirrorUrl: 123456789012.dkr.ecr.eu-west-1.amazonaws.com/my-project/images    # push transport
   pullSecret: ""        # optional Secret name -> imagePullSecrets on every pod ("" = none)
 images:
   grafana: { name: grafana, tag: 13.3.2-distroless }
-  # pods:   harbor.example.com/monitoring/grafana:13.3.2-distroless
+  # pods:   harbor.example.com/observability/grafana:13.3.2-distroless
   # pushed: 123456789012.dkr.ecr.eu-west-1.amazonaws.com/my-project/images:grafana-13.3.2-distroless
   ...
 ```
@@ -128,20 +128,20 @@ images:
 [`images/images.txt`](images/images.txt) lists the upstream sources. `build:<dir>` entries are rebuilt
 rootless from `images/<dir>/Dockerfile` (Mimir: upstream USER 0, rebuilt as 10001).
 
-Push everything to the transport repository (`monitoring.registry.mirrorUrl`, override with `REPOSITORY_URL=`):
+Push everything to the transport repository (`observability.registry.mirrorUrl`, override with `REPOSITORY_URL=`):
 ```bash
 AWS_PROFILE=<profile> PROJECT_CONFIG=/path/to/project-config.yaml images/push-images.sh   # requires AWS_PROFILE
 PROJECT_CONFIG=... DRY_RUN=1 images/push-images.sh                  # show what would be done
 ```
-The script fails if `images.txt` and `monitoring.images` disagree (keep the one-line `{ name: …, tag: … }` form there; the script parses it without yq). When everything has been
+The script fails if `images.txt` and `observability.images` disagree (keep the one-line `{ name: …, tag: … }` form there; the script parses it without yq). When everything has been
 pushed, it prints all pushed image references (one per line) and the `pushed -> pull` mapping for
 the Harbor replication. Copies keep all architectures. Rebuilt
 images are built for linux/amd64 + linux/arm64.
 
 `images/generate-images-list.sh [--check]` prints the image references the helmfile really deploys.
 
-Optional pull secret (`kubernetes.io/dockerconfigjson`) in namespace `observability` (`monitoring.namespace`). Create it, then set
-`monitoring.registry.pullSecret: <secret-name>` (empty = no `imagePullSecrets`):
+Optional pull secret (`kubernetes.io/dockerconfigjson`) in namespace `observability` (`observability.namespace`). Create it, then set
+`observability.registry.pullSecret: <secret-name>` (empty = no `imagePullSecrets`):
 ```bash
 kubectl -n observability create secret docker-registry <secret-name> \
   --docker-server=<registry host> --docker-username=<user> --docker-password=<password>

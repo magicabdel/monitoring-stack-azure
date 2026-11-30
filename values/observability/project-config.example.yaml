@@ -1,27 +1,27 @@
 # Example PROJECT_CONFIG file. The real one is the project-wide config; the
-# monitoring stack only reads the "monitoring" key (as .Values.monitoring in
-# values/monitoring/*.gotmpl). Other top-level keys are ignored here.
+# observability stack only reads the "observability" key (as .Values.observability in
+# values/observability/*.gotmpl). Other top-level keys are ignored here.
 #
 #   PROJECT_CONFIG=/path/to/project-config.yaml helmfile apply
 
 # otherService:
 #   ...
 
-monitoring:
+observability:
   namespace: observability       # all releases go here (default: observability)
   clusterName: my-cluster
 
   # ---------------------------------------------------------------- images
   # Pods pull every image from its own repository:
-  #   <registry.url>/<name>:<tag>        e.g. harbor.example.com/monitoring/grafana:13.3.2-distroless
+  #   <registry.url>/<name>:<tag>        e.g. harbor.example.com/observability/grafana:13.3.2-distroless
   # images/push-images.sh only uses ONE transport repository (mirrorUrl, e.g. ECR), one tag
   # per image, so no per-image repository has to be created there:
   #   <registry.mirrorUrl>:<name>-<tag>  e.g. <mirrorUrl>:grafana-13.3.2-distroless
   # Harbor then replicates/mirrors those into <registry.url>/<name>:<tag>.
   registry:
-    url: harbor.example.com/monitoring                                         # pull (Harbor)
+    url: harbor.example.com/observability                                         # pull (Harbor)
     mirrorUrl: 123456789012.dkr.ecr.eu-west-1.amazonaws.com/my-project/images   # push transport only
-    pullSecret: ""      # optional: name of a kubernetes.io/dockerconfigjson Secret in monitoring.namespace ("" = none)
+    pullSecret: ""      # optional: name of a kubernetes.io/dockerconfigjson Secret in observability.namespace ("" = none)
 
   images:
     grafana:                  { name: grafana,                    tag: 13.3.2-distroless }
@@ -60,7 +60,7 @@ monitoring:
 
     storageAccount: mystorageaccount
     # One container shared by all services; each service writes under its own prefix.
-    container: monitoring
+    container: observability
     endpointSuffix: blob.core.windows.net
     prefixes:              # Mimir: only letters + digits (no dashes, no slashes)
       mimirBlocks: mimirblocks

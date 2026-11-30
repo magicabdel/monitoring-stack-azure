@@ -1,6 +1,6 @@
 # Grafana Mimir (mimir-distributed), "classic" architecture (no Kafka).
 #
-# Object storage: Azure Blob, shared container, prefixes from PROJECT_CONFIG .monitoring.azure.
+# Object storage: Azure Blob, shared container, prefixes from PROJECT_CONFIG .observability.azure.
 # Auth: AKS Workload Identity (user-assigned managed identity). The webhook
 # injects AZURE_CLIENT_ID / AZURE_TENANT_ID / AZURE_FEDERATED_TOKEN_FILE and a
 # projected token at /var/run/secrets/azure/tokens (independent of
@@ -9,9 +9,9 @@
 #
 # Images: upstream grafana/mimir declares USER 0. The rootless rebuild lives in
 # images/mimir/Dockerfile (pushed by images/push-images.sh).
-{{- $cfg := required "PROJECT_CONFIG must contain a \"monitoring\" key" .Values.monitoring }}
+{{- $cfg := required "PROJECT_CONFIG must contain a \"observability\" key" .Values.observability }}
 {{- $az := $cfg.azure }}
-{{- /* images: <registry.url>/<name>:<tag> (PROJECT_CONFIG .monitoring) */}}
+{{- /* images: <registry.url>/<name>:<tag> (PROJECT_CONFIG .observability) */}}
 {{- $url := $cfg.registry.url }}
 {{- $host := first (splitList "/" $url) }}
 {{- $path := join "/" (rest (splitList "/" $url)) }}
@@ -29,12 +29,12 @@ image:
 
 {{- /* Workload Identity ServiceAccount: existing (create: false) or created here.
        clientId/tenantId are only used (clientId required) when create: true. */}}
-{{- $sa := required "monitoring.azure.serviceAccounts.mimir is required" ($az | get "serviceAccounts.mimir" nil) }}
-{{- $saName := required "monitoring.azure.serviceAccounts.mimir.name is required" ($sa | get "name" "") }}
+{{- $sa := required "observability.azure.serviceAccounts.mimir is required" ($az | get "serviceAccounts.mimir" nil) }}
+{{- $saName := required "observability.azure.serviceAccounts.mimir.name is required" ($sa | get "name" "") }}
 {{- $saCreate := $sa | get "create" false }}
 {{- $clientId := $sa | get "clientId" ($az | get "clientId" "") }}
 {{- $tenantId := $sa | get "tenantId" ($az | get "tenantId" "") }}
-{{- if and $saCreate (not $clientId) }}{{ fail "monitoring.azure.clientId (or serviceAccounts.mimir.clientId) is required when serviceAccounts.mimir.create is true" }}{{ end }}
+{{- if and $saCreate (not $clientId) }}{{ fail "observability.azure.clientId (or serviceAccounts.mimir.clientId) is required when serviceAccounts.mimir.create is true" }}{{ end }}
 serviceAccount:
   create: false        # chart has no automount / WI knobs -> created below via extraObjects, or pre-existing
   name: {{ $saName }}

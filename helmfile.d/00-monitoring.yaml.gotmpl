@@ -1,8 +1,8 @@
-# Monitoring stack; namespace from PROJECT_CONFIG monitoring.namespace (default "observability").
+# Observability stack; namespace from PROJECT_CONFIG observability.namespace (default "observability").
 # Charts are vendored in charts/ (refresh with charts/update-charts.sh).
 # Settings: the project-wide config file given by $PROJECT_CONFIG; its
-# "monitoring" key is used as .Values.monitoring in values/monitoring/*.gotmpl
-# (example: values/monitoring/project-config.example.yaml).
+# "observability" key is used as .Values.observability in values/observability/*.gotmpl
+# (example: values/observability/project-config.example.yaml).
 {{- $PROJECT_CONFIG := requiredEnv "PROJECT_CONFIG" }}
 {{- if not (isAbs $PROJECT_CONFIG) }}{{ $PROJECT_CONFIG = printf "%s/%s" (env "PWD") $PROJECT_CONFIG }}{{ end }}
 environments:
@@ -10,7 +10,7 @@ environments:
     values:
       - {{ $PROJECT_CONFIG }}
 ---
-{{- $namespace := .Values.monitoring | get "namespace" "observability" }}
+{{- $namespace := .Values.observability | get "namespace" "observability" }}
 helmDefaults:
   skipDeps: true          # subcharts are vendored too, no repo access needed
   createNamespace: true
@@ -22,13 +22,13 @@ releases:
     namespace: {{ $namespace }}
     chart: ../charts/kube-prometheus-stack  # 94.2.2 (vendored, charts/update-charts.sh)
     values:
-      - ../values/monitoring/kube-prometheus-stack.yaml.gotmpl
+      - ../values/observability/kube-prometheus-stack.yaml.gotmpl
 
   - name: mimir
     namespace: {{ $namespace }}
     chart: ../charts/mimir-distributed  # 6.2.2 (vendored, charts/update-charts.sh)
     values:
-      - ../values/monitoring/mimir.yaml.gotmpl
+      - ../values/observability/mimir.yaml.gotmpl
     # The mimir-distributed chart has no automountServiceAccountToken knob on
     # pods, so every workload is patched (requires the `kustomize` binary).
     jsonPatches:
@@ -51,16 +51,16 @@ releases:
     namespace: {{ $namespace }}
     chart: ../charts/loki  # 21.6.4 (vendored, charts/update-charts.sh)
     values:
-      - ../values/monitoring/loki.yaml.gotmpl
+      - ../values/observability/loki.yaml.gotmpl
 
   - name: tempo
     namespace: {{ $namespace }}
     chart: ../charts/tempo  # 3.2.1 (vendored, charts/update-charts.sh)
     values:
-      - ../values/monitoring/tempo.yaml.gotmpl
+      - ../values/observability/tempo.yaml.gotmpl
 
   - name: grafana
     namespace: {{ $namespace }}
     chart: ../charts/grafana  # 14.6.1 (vendored, charts/update-charts.sh)
     values:
-      - ../values/monitoring/grafana.yaml.gotmpl
+      - ../values/observability/grafana.yaml.gotmpl

@@ -1,9 +1,9 @@
 # Tempo single binary.
-# Storage: Azure Blob (shared container, prefix from PROJECT_CONFIG .monitoring.azure),
+# Storage: Azure Blob (shared container, prefix from PROJECT_CONFIG .observability.azure),
 # authenticated with AKS Workload Identity (use_federated_token).
-{{- $cfg := required "PROJECT_CONFIG must contain a \"monitoring\" key" .Values.monitoring }}
+{{- $cfg := required "PROJECT_CONFIG must contain a \"observability\" key" .Values.observability }}
 {{- $az := $cfg.azure }}
-{{- /* images: <registry.url>/<name>:<tag> (PROJECT_CONFIG .monitoring) */}}
+{{- /* images: <registry.url>/<name>:<tag> (PROJECT_CONFIG .observability) */}}
 {{- $url := $cfg.registry.url }}
 {{- $host := first (splitList "/" $url) }}
 {{- $path := join "/" (rest (splitList "/" $url)) }}
@@ -11,12 +11,12 @@
 {{- $img := $cfg.images }}
 {{- /* Workload Identity ServiceAccount: existing (create: false) or created here.
        clientId/tenantId are only used (clientId required) when create: true. */}}
-{{- $sa := required "monitoring.azure.serviceAccounts.tempo is required" ($az | get "serviceAccounts.tempo" nil) }}
-{{- $saName := required "monitoring.azure.serviceAccounts.tempo.name is required" ($sa | get "name" "") }}
+{{- $sa := required "observability.azure.serviceAccounts.tempo is required" ($az | get "serviceAccounts.tempo" nil) }}
+{{- $saName := required "observability.azure.serviceAccounts.tempo.name is required" ($sa | get "name" "") }}
 {{- $saCreate := $sa | get "create" false }}
 {{- $clientId := $sa | get "clientId" ($az | get "clientId" "") }}
 {{- $tenantId := $sa | get "tenantId" ($az | get "tenantId" "") }}
-{{- if and $saCreate (not $clientId) }}{{ fail "monitoring.azure.clientId (or serviceAccounts.tempo.clientId) is required when serviceAccounts.tempo.create is true" }}{{ end }}
+{{- if and $saCreate (not $clientId) }}{{ fail "observability.azure.clientId (or serviceAccounts.tempo.clientId) is required when serviceAccounts.tempo.create is true" }}{{ end }}
 serviceAccount:
   create: {{ $saCreate }}
   name: {{ $saName }}

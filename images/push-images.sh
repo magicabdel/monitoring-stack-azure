@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Push every image of the stack to ONE transport repository (monitoring.registry.mirrorUrl,
+# Push every image of the stack to ONE transport repository (observability.registry.mirrorUrl,
 # e.g. ECR), one tag per image, so no per-image repository has to be created there:
 #   123456789012.dkr.ecr.eu-west-1.amazonaws.com/my-project/images:<TAG>
-# The pods pull from monitoring.registry.url/<name>:<tag> (e.g. Harbor, mirroring the above).
+# The pods pull from observability.registry.url/<name>:<tag> (e.g. Harbor, mirroring the above).
 # TAG = <image name>-<upstream tag>, e.g.
 #   docker.io/grafana/grafana:13.3.2-distroless -> my-project/images:grafana-13.3.2-distroless
 #
@@ -13,19 +13,19 @@
 #
 # Usage: images/push-images.sh            # push
 #        DRY_RUN=1 images/push-images.sh  # only print what would be done
-# Needs PROJECT_CONFIG=<project config file> (reads its "monitoring" key).
+# Needs PROJECT_CONFIG=<project config file> (reads its "observability" key).
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# Settings come from the "monitoring" key of the project config ($PROJECT_CONFIG)
-: "${PROJECT_CONFIG:?set PROJECT_CONFIG to the project config file (see values/monitoring/project-config.example.yaml)}"
+# Settings come from the "observability" key of the project config ($PROJECT_CONFIG)
+: "${PROJECT_CONFIG:?set PROJECT_CONFIG to the project config file (see values/observability/project-config.example.yaml)}"
 PROJECT_CONFIG=$(cd "$OLDPWD" && realpath "$PROJECT_CONFIG")
-# extract the "monitoring:" top-level block, de-indented by 2 spaces
-CONFIG_BLOCK=$(awk '/^[^ #]/{inblk=($0 ~ /^monitoring:/); next} inblk{sub(/^  /,""); print}' "$PROJECT_CONFIG")
-[[ -n "$CONFIG_BLOCK" ]] || { echo "no \"monitoring:\" key in $PROJECT_CONFIG" >&2; exit 1; }
+# extract the "observability:" top-level block, de-indented by 2 spaces
+CONFIG_BLOCK=$(awk '/^[^ #]/{inblk=($0 ~ /^observability:/); next} inblk{sub(/^  /,""); print}' "$PROJECT_CONFIG")
+[[ -n "$CONFIG_BLOCK" ]] || { echo "no \"observability:\" key in $PROJECT_CONFIG" >&2; exit 1; }
 
 export AWS_PROFILE=${AWS_PROFILE:?set AWS_PROFILE to the AWS CLI profile with push access to the ECR repository}
-# push target: REPOSITORY_URL env, else monitoring.registry.mirrorUrl (single transport repo)
+# push target: REPOSITORY_URL env, else observability.registry.mirrorUrl (single transport repo)
 REPOSITORY_URL=${REPOSITORY_URL:-$(sed -n '/^registry:/,/^[^ ]/s/^  mirrorUrl: *\([^ ]*\).*/\1/p' <<<"$CONFIG_BLOCK")}
 REGISTRY=${REPOSITORY_URL%%/*}               # 123456789012.dkr.ecr.eu-west-1.amazonaws.com
 REPOSITORY=${REPOSITORY_URL#*/}              # my-project/images
@@ -55,10 +55,10 @@ done < images.txt
 dups=$(printf '%s\n' "${TAGS[@]}" | sort | uniq -d)
 [[ -z "$dups" ]] || { echo "duplicate tags: $dups" >&2; exit 1; }
 
-# tags must match what the charts reference (monitoring.images.<x>: name-tag)
+# tags must match what the charts reference (observability.images.<x>: name-tag)
 expected=$(sed -n '/^images:/,/^[^ ]/p' <<<"$CONFIG_BLOCK" | sed -nE 's/.*\{ *name: *([^,]+), *tag: *([^ }]+) *\}.*/\1-\2/p' | sort)
 if ! diff <(printf '%s\n' "${TAGS[@]}" | sort) <(echo "$expected") >&2; then
-  echo "images.txt and $PROJECT_CONFIG (monitoring.images) are out of sync (< images.txt, > project config)" >&2; exit 1
+  echo "images.txt and $PROJECT_CONFIG (observability.images) are out of sync (< images.txt, > project config)" >&2; exit 1
 fi
 
 # ---- login / repository
@@ -72,7 +72,7 @@ if [[ "${DRY_RUN:-}" != 1 ]]; then
 fi
 
 # multi-platform builds need a docker-container buildx builder
-BUILDER=${BUILDER:-monitoring-multiarch}
+BUILDER=${BUILDER:-observability-multiarch}
 if [[ "${DRY_RUN:-}" != 1 ]] && ! docker buildx inspect "$BUILDER" >/dev/null 2>&1; then
   docker buildx create --name "$BUILDER" --driver docker-container >/dev/null
 fi
@@ -95,7 +95,7 @@ echo
 echo "== pushed images =="
 for i in "${!SRC[@]}"; do echo "$DEST:${TAGS[$i]}"; done
 
-# where the pods pull them from (monitoring.registry.url/<name>:<tag>)
+# where the pods pull them from (observability.registry.url/<name>:<tag>)
 PULL_URL=$(sed -n '/^registry:/,/^[^ ]/s/^  url: *\([^ ]*\).*/\1/p' <<<"$CONFIG_BLOCK")
 if [[ -n "$PULL_URL" ]]; then
   echo

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-time Azure setup: storage container + user-assigned managed identity,
 # federated with the mimir/loki/tempo ServiceAccounts (AKS Workload Identity),
-# and RBAC on the container. Prints the values to put in PROJECT_CONFIG (monitoring.azure).
+# and RBAC on the container. Prints the values to put in PROJECT_CONFIG (observability.azure).
 #
 # Prereqs: az CLI logged in; AKS cluster with --enable-oidc-issuer --enable-workload-identity
 #   az aks update -g $AKS_RG -n $AKS_NAME --enable-oidc-issuer --enable-workload-identity
@@ -11,10 +11,10 @@ set -euo pipefail
 : "${AKS_RG:?AKS resource group}"
 : "${AKS_NAME:?AKS cluster name}"
 : "${STORAGE_ACCOUNT:?globally unique storage account name}"
-CONTAINER=${CONTAINER:-monitoring}
-IDENTITY=${IDENTITY:-monitoring-storage}
-NAMESPACE=${NAMESPACE:-observability}   # must match monitoring.namespace in PROJECT_CONFIG
-# must match monitoring.azure.serviceAccounts.*.name in PROJECT_CONFIG
+CONTAINER=${CONTAINER:-observability}
+IDENTITY=${IDENTITY:-observability-storage}
+NAMESPACE=${NAMESPACE:-observability}   # must match observability.namespace in PROJECT_CONFIG
+# must match observability.azure.serviceAccounts.*.name in PROJECT_CONFIG
 SERVICE_ACCOUNTS=${SERVICE_ACCOUNTS:-"mimir loki tempo"}
 
 az storage account show -g "$RG" -n "$STORAGE_ACCOUNT" >/dev/null 2>&1 || \
@@ -48,7 +48,7 @@ Existing ServiceAccounts (create: false) need the annotation:
 $(for sa in $SERVICE_ACCOUNTS; do echo "  kubectl -n $NAMESPACE annotate sa $sa azure.workload.identity/client-id=$CLIENT_ID --overwrite"; done)
 
 Put this in your PROJECT_CONFIG file (clientId/tenantId only used for create: true):
-monitoring:
+observability:
   azure:
     tenantId: $TENANT_ID
     clientId: $CLIENT_ID

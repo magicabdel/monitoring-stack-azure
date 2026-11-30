@@ -47,6 +47,7 @@ spec:
 
     spec:
       serviceAccountName: {{ template "mimir.serviceAccountName" $.ctx }}
+      automountServiceAccountToken: {{ $.ctx.Values.automountServiceAccountToken | default false }}
       {{- if .priorityClassName }}
       priorityClassName: {{ .priorityClassName }}
       {{- end }}

@@ -76,6 +76,7 @@ STORAGE_ACCOUNT=myobservabilitysa azure/setup-workload-identity.sh
 ## Charts
 All charts, including their subcharts, are vendored under `charts/<name>/`, and the helmfile uses
 them with `skipDeps: true`, so no Helm repository access is needed at deploy time.
+`mimir-distributed` carries one local patch (pod-level `automountServiceAccountToken`, see below).
 To bump a chart, edit the version in `charts/update-charts.sh`, run it, review the diff, then
 re-check images (`images/generate-images-list.sh`).
 
@@ -88,13 +89,16 @@ every in-cluster URL (Prometheus/Tempo remote_write to Mimir, Grafana datasource
 - the existing ServiceAccounts (`create: false`) and the pull secret, which must live in that namespace.
 
 ## Requirements
-`helm`, `helmfile`, **`kustomize`** in `PATH` (the mimir release uses `jsonPatches` because the
-mimir-distributed chart has no pod-level `automountServiceAccountToken` setting), and an AKS cluster
-with OIDC issuer + workload identity enabled.
+`helm` and `helmfile` (no kustomize needed), and an AKS cluster with OIDC issuer + workload
+identity enabled.
 
 ## Security constraints
 - **`automountServiceAccountToken: false`** on every ServiceAccount **and** every pod spec
-  (incl. `Prometheus`/`Alertmanager` CRs; Mimir via helmfile `jsonPatches`).
+  (incl. `Prometheus`/`Alertmanager` CRs). The mimir-distributed chart has no pod-level setting for it,
+  so the vendored chart is **patched**: `charts/update-charts.sh` adds
+  `automountServiceAccountToken: {{ .Values.automountServiceAccountToken | default false }}` after
+  each pod-spec `serviceAccountName:` (19 templates). The script re-applies the patch on every chart
+  update and fails if the count changes. The patched chart also works with plain `helm`.
 - **`runAsNonRoot: true`** with an explicit numeric `runAsUser` on every pod.
 - Components that must call the Kubernetes API (prometheus-operator, Prometheus k8s SD,
   kube-state-metrics, Grafana dashboards sidecar) get an **explicit projected short-lived token**

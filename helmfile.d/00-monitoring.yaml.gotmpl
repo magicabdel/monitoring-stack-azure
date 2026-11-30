@@ -29,23 +29,7 @@ releases:
     chart: ../charts/mimir-distributed  # 6.2.2 (vendored, charts/update-charts.sh)
     values:
       - ../values/observability/mimir.yaml.gotmpl
-    # The mimir-distributed chart has no automountServiceAccountToken knob on
-    # pods, so every workload is patched (requires the `kustomize` binary).
-    jsonPatches:
-      - target:
-          kind: (Deployment|StatefulSet|DaemonSet)
-          name: ".*"
-        patch:
-          - op: add
-            path: /spec/template/spec/automountServiceAccountToken
-            value: false
-      - target:
-          kind: Job          # helm test hook (mimir-smoke-test)
-          name: ".*"
-        patch:
-          - op: add
-            path: /spec/template/spec/automountServiceAccountToken
-            value: false
+    # automountServiceAccountToken on Mimir pods: local chart patch (charts/update-charts.sh)
 
   - name: loki
     namespace: {{ $namespace }}

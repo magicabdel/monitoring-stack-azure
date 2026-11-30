@@ -35,6 +35,10 @@ image:
 {{- $clientId := $sa | get "clientId" ($az | get "clientId" "") }}
 {{- $tenantId := $sa | get "tenantId" ($az | get "tenantId" "") }}
 {{- if and $saCreate (not $clientId) }}{{ fail "observability.azure.clientId (or serviceAccounts.mimir.clientId) is required when serviceAccounts.mimir.create is true" }}{{ end }}
+# pod-level automountServiceAccountToken (value added by the local chart patch,
+# see charts/update-charts.sh)
+automountServiceAccountToken: false
+
 serviceAccount:
   create: false        # chart has no automount / WI knobs -> created below via extraObjects, or pre-existing
   name: {{ $saName }}

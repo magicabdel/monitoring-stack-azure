@@ -19,3 +19,27 @@ for entry in "${CHARTS[@]}"; do
   rm -rf "$chart"
   helm pull "$chart" --repo "$url" --version "$version" --untar --untardir .
 done
+
+# ---------------------------------------------------------------------------
+# Local patch: mimir-distributed has no pod-level automountServiceAccountToken
+# setting. Add `automountServiceAccountToken: <value, default false>` right after
+# every pod-spec `serviceAccountName:` line (Deployments, StatefulSets, Jobs,
+# memcached template). The GrafanaAgent CR (metamonitoring) is not a pod spec.
+# Controlled by the new top-level value `automountServiceAccountToken` (default false).
+patch_mimir_automount() {
+  local dir=mimir-distributed/templates count=0 f
+  while IFS= read -r f; do
+    [[ "$f" == */metamonitoring/* ]] && continue
+    grep -q 'automountServiceAccountToken' "$f" && continue
+    # same indentation, same context as passed to the serviceAccountName template: . | $ | $.ctx
+    sed -E -i \
+      -e 's/^( +)serviceAccountName: \{\{ (template|include) "[A-Za-z.]+" \$\.ctx \}\}$/&\n\1automountServiceAccountToken: {{ $.ctx.Values.automountServiceAccountToken | default false }}/' \
+      -e 's/^( +)serviceAccountName: \{\{ (template|include) "[A-Za-z.]+" \$ \}\}$/&\n\1automountServiceAccountToken: {{ $.Values.automountServiceAccountToken | default false }}/' \
+      -e 's/^( +)serviceAccountName: \{\{ (template|include) "[A-Za-z.]+" \. \}\}$/&\n\1automountServiceAccountToken: {{ .Values.automountServiceAccountToken | default false }}/' \
+      "$f"
+    grep -q 'automountServiceAccountToken' "$f" && count=$((count+1))
+  done < <(grep -rl '^ *serviceAccountName: {{' "$dir")
+  echo ">> patched mimir-distributed: automountServiceAccountToken in $count templates"
+  [[ $count -eq 19 ]] || { echo "!! expected 19 patched templates, got $count: check the chart" >&2; exit 1; }
+}
+[[ -d mimir-distributed ]] && patch_mimir_automount

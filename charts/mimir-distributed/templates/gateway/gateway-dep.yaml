@@ -34,6 +34,7 @@ spec:
       namespace: {{ $.Release.Namespace | quote }}
     spec:
       serviceAccountName: {{ include "mimir.serviceAccountName" $ }}
+      automountServiceAccountToken: {{ $.Values.automountServiceAccountToken | default false }}
       {{- if .priorityClassName }}
       priorityClassName: {{ .priorityClassName }}
       {{- end }}

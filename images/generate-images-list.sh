@@ -6,7 +6,7 @@ set -euo pipefail
 [[ -n "${PROJECT_CONFIG:-}" ]] && PROJECT_CONFIG=$(realpath "$PROJECT_CONFIG")
 cd "$(dirname "$0")/.."
 export PROJECT_CONFIG=${PROJECT_CONFIG:-$PWD/values/observability/project-config.example.yaml}
-rendered=$(helmfile template 2>/dev/null)   # needs kustomize in PATH (mimir jsonPatches)
+rendered=$(helmfile template 2>/dev/null)
 imgs=$( {
   echo "$rendered" | grep -E '^\s+(- )?image: ' | sed -E 's/.*image: "?([^"]+)"?/\1/'
   echo "$rendered" | grep -oE -- '--(prometheus-config-reloader)=[^ "]+' | cut -d= -f2

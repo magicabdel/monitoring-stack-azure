@@ -148,3 +148,25 @@ datasources:
             datasourceUid: prometheus
           nodeGraph:
             enabled: true
+
+# ---------------------------------------------------------------- air-gapped
+# No outbound calls to grafana.com / grafana.net / gravatar.
+grafana.ini:
+  analytics:
+    reporting_enabled: false          # usage stats to stats.grafana.org
+    check_for_updates: false          # grafana.com/api/grafana/versions
+    check_for_plugin_updates: false   # grafana.com plugin versions
+    feedback_links_enabled: false
+  plugins:
+    preinstall_disabled: true         # no plugin downloads from grafana.com at startup
+    preinstall_auto_update: false
+    public_key_retrieval_disabled: true   # plugin signature key from grafana.com (bundled key is used)
+    plugin_admin_enabled: false       # no in-app plugin catalog / installs
+  news:
+    news_feed_enabled: false
+  security:
+    disable_gravatar: true
+  snapshots:
+    external_enabled: false           # snapshots.raintank.io
+  cloud_migration:
+    enabled: false

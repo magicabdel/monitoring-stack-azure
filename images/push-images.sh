@@ -13,6 +13,7 @@
 #
 # Usage: images/push-images.sh            # push
 #        DRY_RUN=1 images/push-images.sh  # only print what would be done
+#        ONLY="mimir loki tempo" images/push-images.sh   # only these images
 # Needs PROJECT_CONFIG=<project config file> (reads its "observability" key).
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -79,14 +80,28 @@ fi
 
 # custom CAs baked into the "build:" images (certs/*.crt, git-ignored)
 CA_FILES=$(find ../certs -maxdepth 1 -type f \( -name '*.crt' -o -name '*.pem' \) | sort)
+# build context with ONLY the certificates (not README.md / .gitkeep)
+CERTS_CTX=$(mktemp -d); trap 'rm -rf "$CERTS_CTX"' EXIT
+[[ -n "$CA_FILES" ]] && cp $CA_FILES "$CERTS_CTX"/
 if [[ -n "$CA_FILES" ]]; then
   echo ">> custom CAs from certs/: $(echo "$CA_FILES" | xargs -n1 basename | tr '\n' ' ')"
 else
   echo ">> no custom CA in certs/ (*.crt / *.pem): images built with the default CA bundle only"
 fi
 
+# ---- optional subset: ONLY="mimir loki tempo" (image names = tag prefix before the version)
+selected() {
+  [[ -z "${ONLY:-}" ]] && return 0
+  local t=$1 n
+  for n in $ONLY; do [[ "$t" == "$n-"* ]] && return 0; done
+  return 1
+}
+PUSHED=()
+
 # ---- push
 for i in "${!SRC[@]}"; do
+  selected "${TAGS[$i]}" || continue
+  PUSHED+=("$i")
   src=${SRC[$i]} dst="$DEST:${TAGS[$i]}"
   if [[ "${KIND[$i]}" == copy ]]; then
     echo ">> copy  $src -> $dst"
@@ -94,7 +109,7 @@ for i in "${!SRC[@]}"; do
   else
     echo ">> build ${KIND[$i]}/Dockerfile (BASE_IMAGE=$src) -> $dst"
     run docker buildx build --builder "$BUILDER" --platform "$PLATFORMS" --build-arg "BASE_IMAGE=$src" \
-      --build-context certs=../certs \
+      --build-context certs="$CERTS_CTX" \
       --provenance=false --tag "$dst" --push "${KIND[$i]}"
   fi
 done
@@ -102,7 +117,7 @@ done
 # ---- summary (only reached when everything above succeeded)
 echo
 echo "== pushed images =="
-for i in "${!SRC[@]}"; do echo "$DEST:${TAGS[$i]}"; done
+for i in "${PUSHED[@]}"; do echo "$DEST:${TAGS[$i]}"; done
 
 # where the pods pull them from (observability.registry.url/<name>:<tag>)
 PULL_URL=$(sed -n '/^registry:/,/^[^ ]/s/^  url: *\([^ ]*\).*/\1/p' <<<"$CONFIG_BLOCK")
@@ -111,5 +126,5 @@ if [[ -n "$PULL_URL" ]]; then
   echo "== mirror mapping (pushed -> pulled by the pods) =="
   sed -n '/^images:/,/^[^ ]/p' <<<"$CONFIG_BLOCK" \
     | sed -nE 's/.*\{ *name: *([^,]+), *tag: *([^ }]+) *\}.*/\1 \2/p' \
-    | while read -r n t; do echo "$DEST:$n-$t -> $PULL_URL/$n:$t"; done
+    | while read -r n t; do if selected "$n-$t"; then echo "$DEST:$n-$t -> $PULL_URL/$n:$t"; fi; done
 fi

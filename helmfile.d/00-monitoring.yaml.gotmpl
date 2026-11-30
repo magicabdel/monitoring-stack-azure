@@ -1,4 +1,4 @@
-# Monitoring stack; namespace from PROJECT_CONFIG monitoring.namespace (default "monitoring").
+# Monitoring stack; namespace from PROJECT_CONFIG monitoring.namespace (default "observability").
 # Charts are vendored in charts/ (refresh with charts/update-charts.sh).
 # Settings: the project-wide config file given by $PROJECT_CONFIG; its
 # "monitoring" key is used as .Values.monitoring in values/monitoring/*.gotmpl
@@ -10,7 +10,7 @@ environments:
     values:
       - {{ $PROJECT_CONFIG }}
 ---
-{{- $namespace := .Values.monitoring | get "namespace" "monitoring" }}
+{{- $namespace := .Values.monitoring | get "namespace" "observability" }}
 helmDefaults:
   skipDeps: true          # subcharts are vendored too, no repo access needed
   createNamespace: true

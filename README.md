@@ -1,6 +1,6 @@
 # monitoring-stack
 
-Helmfile (`helmfile.d/00-monitoring.yaml.gotmpl`), with all charts **vendored in `charts/`**, deploying into namespace **`monitoring.namespace`** (default `monitoring`) on **AKS**:
+Helmfile (`helmfile.d/00-monitoring.yaml.gotmpl`), with all charts **vendored in `charts/`**, deploying into namespace **`monitoring.namespace`** (default `observability`) on **AKS**:
 
 | # | Release | Chart (source, vendored in `charts/`) | Version |
 |---|---------|-------|---------|
@@ -56,7 +56,7 @@ Auth is **AKS Workload Identity** with a **user-assigned managed identity**, no 
     `automountServiceAccountToken: false`.
   - `create: true`: the SA is created with `automountServiceAccountToken: false` + `client-id`
     (+ `tenant-id` if set). Rendering fails if no `clientId` is configured.
-  - Every SA name needs a federated credential `system:serviceaccount:monitoring:<name>` on the
+  - Every SA name needs a federated credential `system:serviceaccount:<namespace>:<name>` on the
     identity (`SERVICE_ACCOUNTS="..."` for `azure/setup-workload-identity.sh`).
 - The workload-identity webhook injects `AZURE_CLIENT_ID/TENANT_ID/FEDERATED_TOKEN_FILE` and its
   own projected token (`/var/run/secrets/azure/tokens`). This works with
@@ -80,7 +80,7 @@ To bump a chart, edit the version in `charts/update-charts.sh`, run it, review t
 re-check images (`images/generate-images-list.sh`).
 
 ## Namespace
-Set `monitoring.namespace` in `$PROJECT_CONFIG` (default `monitoring`). The releases use it, and
+Set `monitoring.namespace` in `$PROJECT_CONFIG` (default `observability`). The releases use it, and
 every in-cluster URL (Prometheus/Tempo remote_write to Mimir, Grafana datasources) is built from
 `.Release.Namespace`. Outside the repo, also update:
 - the federated credential subjects `system:serviceaccount:<namespace>:<sa>` on the managed identity
@@ -140,10 +140,10 @@ images are built for linux/amd64 + linux/arm64.
 
 `images/generate-images-list.sh [--check]` prints the image references the helmfile really deploys.
 
-Optional pull secret (`kubernetes.io/dockerconfigjson`) in namespace `monitoring`. Create it, then set
+Optional pull secret (`kubernetes.io/dockerconfigjson`) in namespace `observability` (`monitoring.namespace`). Create it, then set
 `monitoring.registry.pullSecret: <secret-name>` (empty = no `imagePullSecrets`):
 ```bash
-kubectl -n monitoring create secret docker-registry <secret-name> \
+kubectl -n observability create secret docker-registry <secret-name> \
   --docker-server=<registry host> --docker-username=<user> --docker-password=<password>
 ```
 

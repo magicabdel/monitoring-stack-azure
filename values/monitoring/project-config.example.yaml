@@ -8,7 +8,7 @@
 #   ...
 
 monitoring:
-  namespace: monitoring          # all releases go here (default: monitoring)
+  namespace: observability       # all releases go here (default: observability)
   clusterName: my-cluster
 
   # ---------------------------------------------------------------- images

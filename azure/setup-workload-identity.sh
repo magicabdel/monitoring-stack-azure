@@ -13,7 +13,7 @@ set -euo pipefail
 : "${STORAGE_ACCOUNT:?globally unique storage account name}"
 CONTAINER=${CONTAINER:-monitoring}
 IDENTITY=${IDENTITY:-monitoring-storage}
-NAMESPACE=${NAMESPACE:-monitoring}   # must match monitoring.namespace in PROJECT_CONFIG
+NAMESPACE=${NAMESPACE:-observability}   # must match monitoring.namespace in PROJECT_CONFIG
 # must match monitoring.azure.serviceAccounts.*.name in PROJECT_CONFIG
 SERVICE_ACCOUNTS=${SERVICE_ACCOUNTS:-"mimir loki tempo"}
 

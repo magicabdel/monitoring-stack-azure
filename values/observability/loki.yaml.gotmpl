@@ -104,6 +104,11 @@ chunksCache:
   enabled: false
 resultsCache:
   enabled: false
+# No cluster-scoped RBAC (installable with namespace-only rights). With the
+# rules sidecar disabled, no Role is needed either.
+rbac:
+  namespaced: true
+
 sidecar:
   rules:
     enabled: false

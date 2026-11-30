@@ -70,6 +70,13 @@ extraVolumes:
                 fieldRef:
                   fieldPath: metadata.namespace
 
+# No cluster-scoped RBAC (installable with namespace-only rights): a Role in the
+# release namespace, and the dashboards sidecar only watches that namespace
+# (kube-prometheus-stack dashboards are deployed there).
+rbac:
+  create: true
+  namespaced: true
+
 sidecar:
   image:
     registry: {{ $host }}
@@ -87,7 +94,7 @@ sidecar:
     enabled: true
     label: grafana_dashboard
     labelValue: "1"
-    searchNamespace: ALL
+    searchNamespace: {{ .Release.Namespace }}
     folderAnnotation: grafana_folder
     provider:
       foldersFromFilesStructure: true

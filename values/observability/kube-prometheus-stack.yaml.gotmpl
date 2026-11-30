@@ -36,6 +36,9 @@ grafana:
 
 ## ---------------------------------------------------------------- Operator
 prometheusOperator:
+  kubeletService:
+    enabled: true
+    namespace: {{ .Release.Namespace }}   # kube-system is frozen
   image:
     registry: {{ $host }}
     repository: {{ $pfx }}{{ $img.prometheusOperator.name }}
@@ -232,3 +235,23 @@ prometheus-node-exporter:
     runAsUser: 65534
     runAsGroup: 65534
     fsGroup: 65534
+
+## ---------------------------------------------------------------- kube-system is frozen (AKS)
+## The chart would create Services in kube-system for these; on AKS the control
+## plane (etcd, scheduler, controller-manager) is managed and not scrapeable anyway.
+## Disabling them also drops their ServiceMonitors and alert rules.
+kubeEtcd:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeProxy:
+  enabled: false
+coreDns:
+  enabled: false
+
+## The operator creates/maintains the kubelet Service at runtime; keep it out of
+## kube-system and put it in the release namespace instead.
+kubelet:
+  namespace: {{ .Release.Namespace }}

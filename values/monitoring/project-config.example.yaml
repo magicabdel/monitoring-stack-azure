@@ -34,8 +34,20 @@ monitoring:
   azure:
     tenantId: 00000000-0000-0000-0000-000000000000
     # Client ID of the user-assigned managed identity (federated with the
-    # monitoring/mimir, monitoring/loki and monitoring/tempo ServiceAccounts).
+    # ServiceAccounts below).
     clientId: 00000000-0000-0000-0000-000000000000
+    # ServiceAccounts used by the pods (label azure.workload.identity/use: "true").
+    # Each one needs a federated credential on the managed identity with subject
+    #   system:serviceaccount:monitoring:<name>
+    #   create: true  -> created by the chart with automountServiceAccountToken: false
+    #                    and the azure.workload.identity/client-id + tenant-id annotations
+    #   create: false -> existing ServiceAccount, must already carry the client-id
+    #                    annotation (and should have automountServiceAccountToken: false)
+    #   clientId: (optional) per-ServiceAccount identity, defaults to azure.clientId
+    serviceAccounts:
+      mimir: { name: mimir, create: true }
+      loki:  { name: loki,  create: true }
+      tempo: { name: tempo, create: true }
     storageAccount: mystorageaccount
     # One container shared by all services; each service writes under its own prefix.
     container: monitoring

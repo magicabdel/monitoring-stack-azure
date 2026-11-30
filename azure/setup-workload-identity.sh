@@ -14,6 +14,7 @@ set -euo pipefail
 CONTAINER=${CONTAINER:-monitoring}
 IDENTITY=${IDENTITY:-monitoring-storage}
 NAMESPACE=${NAMESPACE:-monitoring}
+# must match monitoring.azure.serviceAccounts.*.name in PROJECT_CONFIG
 SERVICE_ACCOUNTS=${SERVICE_ACCOUNTS:-"mimir loki tempo"}
 
 az storage account show -g "$RG" -n "$STORAGE_ACCOUNT" >/dev/null 2>&1 || \

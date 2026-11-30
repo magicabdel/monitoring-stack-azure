@@ -17,11 +17,13 @@ imagePullSecrets:
   {{- end }}
 deploymentMode: Monolithic
 
+{{- $sa := $az.serviceAccounts.loki }}
 serviceAccount:
-  create: true
+  create: {{ $sa.create }}
+  name: {{ $sa.name }}
   automountServiceAccountToken: false
   annotations:
-    azure.workload.identity/client-id: {{ $az.clientId | quote }}
+    azure.workload.identity/client-id: {{ $sa | get "clientId" $az.clientId | quote }}
     azure.workload.identity/tenant-id: {{ $az.tenantId | quote }}
 
 defaults:

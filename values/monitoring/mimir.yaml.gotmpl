@@ -26,19 +26,22 @@ image:
     {{- else }} []
     {{- end }}
 
+{{- $sa := $az.serviceAccounts.mimir }}
 serviceAccount:
-  create: false        # created below (chart has no automount / WI knobs)
-  name: mimir
+  create: false        # created below (chart has no automount / WI knobs) or pre-existing
+  name: {{ $sa.name }}
 
+{{- if $sa.create }}
 extraObjects:
   - apiVersion: v1
     kind: ServiceAccount
     metadata:
-      name: mimir
+      name: {{ $sa.name }}
       annotations:
-        azure.workload.identity/client-id: {{ $az.clientId | quote }}
+        azure.workload.identity/client-id: {{ $sa | get "clientId" $az.clientId | quote }}
         azure.workload.identity/tenant-id: {{ $az.tenantId | quote }}
     automountServiceAccountToken: false
+{{- end }}
 
 global:
   podLabels:

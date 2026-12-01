@@ -84,6 +84,35 @@ observability:
   # noProxy MUST cover all in-cluster traffic (Mimir gRPC dials pod IPs from its ring):
   # service/pod CIDRs, cluster domain, localhost. Add the storage private endpoint
   # if it must bypass the proxy.
+  # Grafana: external URL + login with a custom OIDC provider ([auth.generic_oauth]).
+  # Grafana has no OIDC discovery: copy the endpoints once with tools/oidc-endpoints.sh <issuer-url>.
+  # Provider side: redirect URI = <rootUrl>/login/generic_oauth
+  grafana:
+    rootUrl: ""                       # e.g. https://grafana.example.com (required with oidc)
+    useProxy: false                   # give Grafana the proxy: env (provider reached through the proxy)
+    oidc:
+      enabled: false
+      clientId: grafana
+      # client secret: existing Secret (default) ...
+      #   kubectl -n <namespace> create secret generic grafana-oidc --from-literal=client-secret=...
+      clientSecret: { secretName: grafana-oidc, key: client-secret }
+      # ... or the value itself (chart creates the Secret; only if PROJECT_CONFIG is kept secret):
+      # clientSecret: { value: "..." }
+      authUrl: https://idp.example.com/oidc/authorize       # authorization_endpoint
+      tokenUrl: https://idp.example.com/oidc/token          # token_endpoint
+      apiUrl: https://idp.example.com/oidc/userinfo         # userinfo_endpoint
+      # groups claim -> Grafana role (JMESPath); unmatched users -> Viewer
+      roleAttributePath: "contains(groups[*], 'grafana-admins') && 'Admin' || contains(groups[*], 'grafana-editors') && 'Editor' || 'Viewer'"
+      caFromCerts: true               # trust the CAs in certs/ for token/userinfo calls (tls_client_ca)
+      # optional (defaults shown):
+      #   name: SSO                          scopes: openid email profile groups (default: openid email profile)
+      #   signoutRedirectUrl: ""             usePkce: true          useRefreshToken: true
+      #   allowSignUp: true                  autoLogin: false       disableLoginForm: false
+      #   loginAttributePath: preferred_username   emailAttributePath: email   nameAttributePath: name
+      #   groupsAttributePath: groups        roleAttributeStrict: false   allowAssignGrafanaAdmin: false
+      #   allowedGroups: ""                  allowedDomains: ""     tlsSkipVerify: false
+      #   extraSettings: {}                  # any other [auth.generic_oauth] key
+
   proxy:
     httpProxy: ""                       # e.g. http://proxy.example.com:3128
     httpsProxy: ""                      # e.g. http://proxy.example.com:3128

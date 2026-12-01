@@ -8,6 +8,34 @@
 {{- $pfx := ternary (printf "%s/" $path) "" (ne $path "") }}
 {{- $img := $cfg.images }}
 {{- $useSA := $cfg | get "useStorageAccount" true }}
+{{- /* Grafana OIDC (PROJECT_CONFIG .observability.grafana) */}}
+{{- $g := $cfg | get "grafana" (dict) }}
+{{- $rootUrl := $g | get "rootUrl" "" }}
+{{- $oidc := $g | get "oidc" (dict) }}
+{{- $oidcOn := $oidc | get "enabled" false }}
+{{- if $oidcOn }}
+{{-   range $k := list "clientId" "authUrl" "tokenUrl" "apiUrl" }}
+{{-     if not ($oidc | get $k "") }}{{ fail (printf "observability.grafana.oidc.%s is required when oidc.enabled is true" $k) }}{{ end }}
+{{-   end }}
+{{-   if not $rootUrl }}{{ fail "observability.grafana.rootUrl is required when oidc.enabled is true (redirect URI = <rootUrl>/login/generic_oauth)" }}{{ end }}
+{{- end }}
+{{- $secret := $oidc | get "clientSecret" (dict) }}
+{{- $secretValue := $secret | get "value" "" }}
+{{- $secretName := $secret | get "secretName" "grafana-oidc" }}
+{{- $secretKey := $secret | get "key" "client-secret" }}
+{{- $caFromCerts := and $oidcOn ($oidc | get "caFromCerts" false) }}
+{{- $caPem := "" }}
+{{- if $caFromCerts }}
+{{-   range (readDirEntries "../../certs") }}
+{{-     if and (not .IsDir) (or (hasSuffix ".crt" .Name) (hasSuffix ".pem" .Name)) }}
+{{-       $caPem = printf "%s%s\n" $caPem (readFile (printf "../../certs/%s" .Name)) }}
+{{-     end }}
+{{-   end }}
+{{-   if not (contains "BEGIN CERTIFICATE" $caPem) }}{{ fail "observability.grafana.oidc.caFromCerts is true but certs/ has no *.crt / *.pem certificate" }}{{ end }}
+{{- end }}
+{{- /* proxy env (observability.proxy) for Grafana only if grafana.useProxy */}}
+{{- $proxy := $cfg | get "proxy" (dict) }}
+{{- $gProxy := and ($g | get "useProxy" false) (or ($proxy | get "httpProxy" "") ($proxy | get "httpsProxy" "")) }}
 
 global:
   imagePullSecrets:
@@ -178,9 +206,112 @@ datasources:
           nodeGraph:
             enabled: true
 
+# ---------------------------------------------------------------- OIDC (generic_oauth)
+# Client secret: existing Secret (clientSecret.secretName/key, default) or created
+# from clientSecret.value. Proxy env only with grafana.useProxy.
+{{- if $gProxy }}
+env:
+  {{- with ($proxy | get "httpProxy" "") }}
+  HTTP_PROXY: {{ . | quote }}
+  http_proxy: {{ . | quote }}
+  {{- end }}
+  {{- with ($proxy | get "httpsProxy" "") }}
+  HTTPS_PROXY: {{ . | quote }}
+  https_proxy: {{ . | quote }}
+  {{- end }}
+  {{- with ($proxy | get "noProxy" "") }}
+  NO_PROXY: {{ . | quote }}
+  no_proxy: {{ . | quote }}
+  {{- end }}
+{{- end }}
+{{- if $oidcOn }}
+envValueFrom:
+  GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET:
+    secretKeyRef:
+      name: {{ $secretName }}
+      key: {{ $secretKey }}
+{{- end }}
+{{- if or (and $oidcOn $secretValue) $caFromCerts }}
+extraObjects:
+{{- if and $oidcOn $secretValue }}
+  # client secret given as clientSecret.value in PROJECT_CONFIG
+  - apiVersion: v1
+    kind: Secret
+    type: Opaque
+    metadata:
+      name: {{ $secretName }}
+      namespace: {{ .Release.Namespace }}
+    stringData:
+      {{ $secretKey }}: {{ $secretValue | quote }}
+{{- end }}
+{{- end }}
+{{- if $caFromCerts }}
+  # CA bundle for the OIDC provider (token/userinfo calls), built from certs/
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: grafana-oidc-ca
+      namespace: {{ .Release.Namespace }}
+    data:
+      ca.crt: |
+{{ $caPem | indent 8 }}
+extraConfigmapMounts:
+  - name: oidc-ca
+    mountPath: /etc/grafana/oidc-ca
+    configMap: grafana-oidc-ca
+    readOnly: true
+{{- end }}
+
 # ---------------------------------------------------------------- air-gapped
 # No outbound calls to grafana.com / grafana.net / gravatar.
 grafana.ini:
+{{- if $rootUrl }}
+  server:
+    root_url: {{ $rootUrl | quote }}
+{{- end }}
+{{- if $oidcOn }}
+  auth:
+    disable_login_form: {{ $oidc | get "disableLoginForm" false }}
+    {{- with ($oidc | get "signoutRedirectUrl" "") }}
+    signout_redirect_url: {{ . | quote }}
+    {{- end }}
+  auth.generic_oauth:
+    enabled: true
+    name: {{ $oidc | get "name" "SSO" | quote }}
+    icon: signin
+    client_id: {{ $oidc.clientId | quote }}
+    client_secret: $__env{GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET}
+    scopes: {{ $oidc | get "scopes" "openid email profile" | quote }}
+    auth_url: {{ $oidc.authUrl | quote }}
+    token_url: {{ $oidc.tokenUrl | quote }}
+    api_url: {{ $oidc.apiUrl | quote }}
+    use_pkce: {{ $oidc | get "usePkce" true }}
+    use_refresh_token: {{ $oidc | get "useRefreshToken" true }}
+    allow_sign_up: {{ $oidc | get "allowSignUp" true }}
+    auto_login: {{ $oidc | get "autoLogin" false }}
+    login_attribute_path: {{ $oidc | get "loginAttributePath" "preferred_username" | quote }}
+    email_attribute_path: {{ $oidc | get "emailAttributePath" "email" | quote }}
+    name_attribute_path: {{ $oidc | get "nameAttributePath" "name" | quote }}
+    groups_attribute_path: {{ $oidc | get "groupsAttributePath" "groups" | quote }}
+    {{- with ($oidc | get "roleAttributePath" "") }}
+    role_attribute_path: {{ . | quote }}
+    {{- end }}
+    role_attribute_strict: {{ $oidc | get "roleAttributeStrict" false }}
+    allow_assign_grafana_admin: {{ $oidc | get "allowAssignGrafanaAdmin" false }}
+    {{- with ($oidc | get "allowedGroups" "") }}
+    allowed_groups: {{ . | quote }}
+    {{- end }}
+    {{- with ($oidc | get "allowedDomains" "") }}
+    allowed_domains: {{ . | quote }}
+    {{- end }}
+    {{- if $caFromCerts }}
+    tls_client_ca: /etc/grafana/oidc-ca/ca.crt
+    {{- end }}
+    tls_skip_verify_insecure: {{ $oidc | get "tlsSkipVerify" false }}
+    {{- range $k, $v := ($oidc | get "extraSettings" (dict)) }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+{{- end }}
   analytics:
     reporting_enabled: false          # usage stats to stats.grafana.org
     check_for_updates: false          # grafana.com/api/grafana/versions

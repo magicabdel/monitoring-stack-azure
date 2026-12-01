@@ -112,6 +112,35 @@ every in-cluster URL (Prometheus/Tempo remote_write to Mimir, Grafana datasource
   (`NAMESPACE=<namespace> azure/setup-workload-identity.sh`)
 - the existing ServiceAccounts (`create: false`) and the pull secret, which must live in that namespace.
 
+## Grafana login with OIDC
+`observability.grafana.oidc` in `$PROJECT_CONFIG` configures Grafana's `[auth.generic_oauth]` for a
+custom OIDC provider. It's off by default.
+
+```yaml
+grafana:
+  rootUrl: https://grafana.example.com          # redirect URI on the provider: <rootUrl>/login/generic_oauth
+  useProxy: false                               # true: Grafana gets observability.proxy env
+  oidc:
+    enabled: true
+    clientId: grafana
+    clientSecret: { secretName: grafana-oidc, key: client-secret }   # or { value: "..." }
+    authUrl: ...          # copy once: tools/oidc-endpoints.sh <issuer-url>
+    tokenUrl: ...
+    apiUrl: ...
+    roleAttributePath: "contains(groups[*], 'grafana-admins') && 'Admin' || 'Viewer'"
+    caFromCerts: true     # trust certs/*.crt for the token/userinfo calls (tls_client_ca)
+```
+- **Endpoints**: Grafana has no OIDC discovery. `tools/oidc-endpoints.sh <issuer-url> [--cacert ...]`
+  prints the lines to paste (from `/.well-known/openid-configuration`).
+- **Client secret**: by default an existing Secret:
+  `kubectl -n <ns> create secret generic grafana-oidc --from-literal=client-secret=...`. Use
+  `clientSecret.value` only if `PROJECT_CONFIG` itself is kept secret (the chart then creates the
+  Secret, and the value appears in rendered manifests and the Helm release).
+- **CA**: `caFromCerts: true` builds a `grafana-oidc-ca` ConfigMap from `certs/*.crt|*.pem` and sets
+  `tls_client_ca`. Grafana then trusts only these CAs for the provider.
+- Rendering fails with a clear message if `rootUrl`, `clientId`, `authUrl`, `tokenUrl` or `apiUrl`
+  is missing. Optional keys and their defaults are listed in the example config.
+
 ## Custom CA certificates and proxy
 Mimir, Loki and Tempo call Azure (storage account + `login.microsoftonline.com` for the Workload
 Identity token exchange).

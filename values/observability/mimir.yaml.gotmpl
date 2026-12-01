@@ -78,6 +78,9 @@ global:
 
 mimir:
   structuredConfig:
+    # single tenant: Prometheus remote_write, Tempo metrics-generator, Grafana and the OTel
+    # collectors send no X-Scope-OrgID header -> all data goes to tenant "anonymous"
+    multitenancy_enabled: false
     usage_stats:
       enabled: false
     # --- classic architecture (from chart's classic-architecture.yaml)

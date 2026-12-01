@@ -5,6 +5,7 @@
 #   false -> filesystem on the PVC
 {{- $cfg := required "PROJECT_CONFIG must contain a \"observability\" key" .Values.observability }}
 {{- $az := $cfg | get "azure" (dict) }}
+{{- if and ($cfg | get "useStorageAccount" true) (contains "privatelink" ($az | get "endpointSuffix" "blob.core.windows.net")) }}{{ fail "observability.azure.endpointSuffix must stay blob.core.windows.net (not privatelink.*): Private Link works through DNS (<account>.blob.core.windows.net -> CNAME <account>.privatelink.blob.core.windows.net -> private IP). Tempo even switches to plain http (Azurite mode) for a suffix not starting with blob." }}{{ end }}
 {{- /* images: <registry.url>/<name>:<tag> (PROJECT_CONFIG .observability) */}}
 {{- $url := $cfg.registry.url }}
 {{- $host := first (splitList "/" $url) }}

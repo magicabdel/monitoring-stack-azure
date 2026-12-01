@@ -1,8 +1,30 @@
 import glob, os, socket, ssl
 HOST = os.environ.get("TARGET_HOST", "login.microsoftonline.com")
+import ipaddress
 proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy") or ""
+noproxy = os.environ.get("NO_PROXY") or os.environ.get("no_proxy") or ""
 print("target        :", HOST)
+try:
+    ips = sorted({a[4][0] for a in socket.getaddrinfo(HOST, 443, proto=socket.IPPROTO_TCP)})
+    print("resolves to   :", ", ".join(f"{ip} ({'private' if ipaddress.ip_address(ip).is_private else 'public'})" for ip in ips))
+except OSError as e:
+    ips = []; print("resolves to   : DNS ERROR", e)
 print("HTTPS_PROXY   :", proxy or "(none)")
+print("NO_PROXY      :", noproxy or "(none)")
+
+def bypass():   # same rules as Go's net/http (httpproxy): *, .domain / domain suffix, IP, CIDR
+    for e in (x.strip().lower() for x in noproxy.split(",") if x.strip()):
+        if e == "*": return True
+        if "/" in e:
+            try:
+                if any(ipaddress.ip_address(ip) in ipaddress.ip_network(e, strict=False) for ip in [HOST] + []): return True
+            except ValueError: pass
+            continue
+        h = HOST.lower(); d = e.lstrip("*").lstrip(".")
+        if h == d or h.endswith("." + d): return True
+    return False
+if proxy and bypass():
+    print("              -> NO_PROXY matches: direct connection (like Go)"); proxy = ""
 
 def connect():
     if proxy:

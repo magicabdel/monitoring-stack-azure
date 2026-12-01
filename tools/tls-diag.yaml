@@ -14,9 +14,8 @@ metadata:
   namespace: observability
 data:
   tls-diag.py: |
-    import glob, os, socket, ssl
+    import glob, ipaddress, os, socket, ssl
     HOST = os.environ.get("TARGET_HOST", "login.microsoftonline.com")
-    import ipaddress
     proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy") or ""
     noproxy = os.environ.get("NO_PROXY") or os.environ.get("no_proxy") or ""
     print("target        :", HOST)
@@ -57,7 +56,11 @@ data:
     fmt = lambda n: ", ".join("=".join(x) for r in n for x in r)
 
     ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
-    tls = ctx.wrap_socket(connect(), server_hostname=HOST)
+    try:
+        tls = ctx.wrap_socket(connect(), server_hostname=HOST)
+    except (OSError, ssl.SSLError) as e:
+        print(f"\nRESULT: CONNECTION FAILED ({'via proxy' if proxy else 'direct'}) -> {type(e).__name__}: {e}")
+        raise SystemExit(1)
     pems = [ssl.DER_cert_to_PEM_cert(d if isinstance(d, bytes) else d.public_bytes()) for d in tls.get_unverified_chain()]
     tls.close()
     print(f"\nchain presented by the server/proxy ({len(pems)} certs):")

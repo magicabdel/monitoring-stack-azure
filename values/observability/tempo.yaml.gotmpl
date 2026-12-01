@@ -66,6 +66,7 @@ tempo:
   registry: {{ $host }}
   repository: {{ $pfx }}{{ $img.tempo.name }}
   tag: {{ $img.tempo.tag | quote }}
+  pullPolicy: {{ $cfg | get "imagePullPolicy" "Always" }}
   pullSecrets:
     {{- with $cfg.registry.pullSecret }}
     - {{ . }}

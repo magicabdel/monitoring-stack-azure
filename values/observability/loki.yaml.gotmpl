@@ -69,6 +69,7 @@ loki:
     registry: {{ $host }}
     repository: {{ $pfx }}{{ $img.loki.name }}
     tag: {{ $img.loki.tag | quote }}
+    pullPolicy: {{ $cfg | get "imagePullPolicy" "Always" }}
   auth_enabled: false
   automountServiceAccountToken: false
   commonConfig:

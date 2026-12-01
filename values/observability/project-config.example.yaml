@@ -25,6 +25,10 @@ observability:
   # per image, so no per-image repository has to be created there:
   #   <registry.mirrorUrl>:<name>-<tag>  e.g. <mirrorUrl>:grafana-13.3.2-distroless
   # Harbor then replicates/mirrors those into <registry.url>/<name>:<tag>.
+  # imagePullPolicy of Mimir, Loki and Tempo (rebuilt images, same tag re-pushed when
+  # certs/ change): Always (default) | IfNotPresent
+  imagePullPolicy: Always
+
   registry:
     url: harbor.example.com/observability                                         # pull (Harbor)
     mirrorUrl: 123456789012.dkr.ecr.eu-west-1.amazonaws.com/my-project/images   # push transport only

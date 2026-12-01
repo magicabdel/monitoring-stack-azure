@@ -33,6 +33,7 @@
 image:
   repository: {{ $url }}/{{ $img.mimir.name }}
   tag: {{ $img.mimir.tag | quote }}
+  pullPolicy: {{ $cfg | get "imagePullPolicy" "Always" }}   # all Mimir components
   pullSecrets:
     {{- with $cfg.registry.pullSecret }}
     - {{ . }}
